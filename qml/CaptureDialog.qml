@@ -13,7 +13,6 @@ Item {
     property int srcIdx: 0          // 0 = no audio
     property string help: ""        // why no card is listed
     signal closed()
-    signal remotePlay()             // "PlayStation Remote Play" was chosen
 
     visible: false
     property bool testView: false   // "Find the best signal" replaces the lists while it runs and shows its results
@@ -71,7 +70,8 @@ Item {
         if (srcIdx === 0) for (var j = 0; j < sources.length; ++j) if (sources[j].name !== "" && sources[j].name === want) srcIdx = j
     }
 
-    Rectangle { anchors.fill: parent; color: "#cc000000"; MouseArea { anchors.fill: parent; onClicked: dlg.closeDialog() } }
+    Rectangle { anchors.fill: parent; color: "#cc000000"; MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons
+        onClicked: (m) => { if (m.button === Qt.LeftButton) dlg.closeDialog() }; onWheel: (w) => w.accepted = true } }
 
     component Row_: Rectangle {
         id: row
@@ -93,7 +93,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(620, parent.width - 40); height: Math.min(640, parent.height - 40)
         radius: 16 * Theme.round; color: Theme.surfaceDeep; border.color: Theme.border
-        MouseArea { anchors.fill: parent }   // swallow clicks
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }   // swallow clicks
 
         Column {
             anchors { fill: parent; margins: 22 }
@@ -172,12 +172,6 @@ Item {
             }
         }
 
-        Rectangle {
-            visible: !dlg.testView
-            anchors { left: parent.left; bottom: parent.bottom; margins: 22 }
-            width: psT.implicitWidth + 28; height: 38; radius: 10 * Theme.round; color: m0.containsMouse ? Theme.surfaceHover : Theme.surface
-            Text { id: psT; font.family: Theme.font; anchors.centerIn: parent; text: "PlayStation Remote Play"; color: Theme.text; font.pixelSize: 14 }
-            MouseArea { id: m0; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { dlg.visible = false; dlg.closed(); dlg.remotePlay() } } }
         Row {
             visible: !dlg.testView
             anchors { right: parent.right; bottom: parent.bottom; margins: 22 }

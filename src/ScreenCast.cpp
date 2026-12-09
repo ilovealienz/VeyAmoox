@@ -1,4 +1,4 @@
-// VeyAmux for Linux: window / screen source through xdg-desktop-portal + PipeWire (see ScreenCast.h).
+// VeyAmoox for Linux: window / screen source through xdg-desktop-portal + PipeWire (see ScreenCast.h).
 #include "ScreenCast.h"
 #include "CaptureSource.h"
 
@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace veyamux {
+namespace veyamoox {
 
 // ------------------------------------------------------------------ libpipewire, loaded at run time
 
@@ -130,7 +130,7 @@ bool ScreenCastStream::open(int fd, uint32_t node, std::string& error) {
         fmt_ = 0; fw_ = fh_ = 0;
     }
     d_ = new Impl;
-    d_->loop = p.pw_thread_loop_new("veyamux-screencast", nullptr);
+    d_->loop = p.pw_thread_loop_new("veyamoox-screencast", nullptr);
     if (!d_->loop) { error = "PipeWire: cannot create a thread loop"; close(); return false; }
     d_->ctx = p.pw_context_new(p.pw_thread_loop_get_loop(d_->loop), nullptr, 0);
     if (!d_->ctx) { error = "PipeWire: cannot create a context"; close(); return false; }
@@ -145,7 +145,7 @@ bool ScreenCastStream::open(int fd, uint32_t node, std::string& error) {
     }
     if (!d_->core) { p.pw_thread_loop_unlock(d_->loop); error = "PipeWire: cannot connect to the screen share"; close(); return false; }
 
-    d_->stream = p.pw_stream_new(d_->core, "VeyAmux screen share",
+    d_->stream = p.pw_stream_new(d_->core, "VeyAmoox screen share",
                                  p.pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
                                                      PW_KEY_MEDIA_ROLE, "Screen", nullptr));
     if (!d_->stream) { p.pw_thread_loop_unlock(d_->loop); error = "PipeWire: cannot create a stream"; close(); return false; }
@@ -315,4 +315,4 @@ ScreenCastStream::Result ScreenCastStream::readLatest(RawFrame& out, int timeout
     return Result::Frame;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

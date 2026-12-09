@@ -1,4 +1,4 @@
-// VeyAmux for Linux: Retro TV look "LCD" (handhelds): zfast_lcd.slang (libretro/slang-shaders 04d615b, preset
+// VeyAmoox for Linux: Retro TV look "LCD" (handhelds): zfast_lcd.slang (libretro/slang-shaders 04d615b, preset
 // handheld/zfast-lcd.slangp) with its default parameters, as a compute shader. Original header:
 //
 //     zfast_lcd_standard - A very simple LCD shader meant to be used at 1080p
@@ -10,7 +10,7 @@
 //     Software Foundation; either version 2 of the License, or (at your option)
 //     any later version.
 //
-// VeyAmux changes: see LxRetroCommon.hlsli. The "GBA gamma hack" (on by default) is kept.
+// VeyAmoox changes: see LxRetroCommon.hlsli. The "GBA gamma hack" (on by default) is kept.
 #include "LxRetroCommon.hlsli"
 
 static const float BORDERMULT = 14.0, GBAGAMMA = 1.0;

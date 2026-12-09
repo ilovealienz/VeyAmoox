@@ -1,9 +1,9 @@
-// Recording test: veyamux-rec-test <work dir>
+// Recording test: veyamoox-rec-test <work dir>
 //   1. a recording with game sound and the microphone ends as an ordinary MP4 (index first) with both in its sound
 //   2. with no game sound at all, the microphone alone is the sound track
 //   3. a fragmented recording cut off in the middle is repaired into an ordinary MP4
 //   4. RNNoise takes a fan's rumble out
-// The CPU encoder is used (VEYAMUX_REC_SOFTWARE), so it runs anywhere. REC_SIZES=1 prints the file's size every second
+// The CPU encoder is used (VEYAMOOX_REC_SOFTWARE), so it runs anywhere. REC_SIZES=1 prints the file's size every second
 // while recording (its fragments should reach the disk as they are made); REC_LONG=1 makes test 2 last 14 s.
 #include "Recorder.h"
 
@@ -27,7 +27,7 @@ extern "C" {
 #include <thread>
 #include <vector>
 
-using namespace veyamux;
+using namespace veyamoox;
 using Clock = std::chrono::steady_clock;
 static int failures = 0;
 static void check(bool ok, const char* what) {
@@ -114,8 +114,8 @@ static bool record(Recorder& r, const std::string& path, double seconds, bool no
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::fprintf(stderr, "usage: veyamux-rec-test <work dir>\n"); return 2; }
-    setenv("VEYAMUX_REC_SOFTWARE", "1", 1);
+    if (argc < 2) { std::fprintf(stderr, "usage: veyamoox-rec-test <work dir>\n"); return 2; }
+    setenv("VEYAMOOX_REC_SOFTWARE", "1", 1);
     const std::filesystem::path dir = argv[1];
     std::filesystem::create_directories(dir);
     Recorder r;

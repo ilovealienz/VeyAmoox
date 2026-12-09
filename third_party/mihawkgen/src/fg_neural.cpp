@@ -753,7 +753,7 @@ void fg_neural_record(fg_neural *n, VkCommandBuffer cmd, uint32_t slot, const fg
 			continue;                     // the motion pass alone: no network
 		}
 		if (pair->field_only && p.kind == kFinal) {
-			continue;                     // (VeyAmux: the flow and mask only, read with fg_neural_field)
+			continue;                     // (VeyAmoox: the flow and mask only, read with fg_neural_field)
 		}
 		if (!first) {
 			vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);

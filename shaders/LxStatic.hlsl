@@ -1,4 +1,4 @@
-// VeyAmux for Linux: protects static on-screen elements (HUD, text, mini-maps, logos) from frame interpolation.
+// VeyAmoox for Linux: protects static on-screen elements (HUD, text, mini-maps, logos) from frame interpolation.
 //   mode 0 (before interpolation): per pixel, count how many frames in a row it has not changed (u0). Pixels that have
 //          been unchanged for a while are "static": their motion vector is forced to zero (u1), so FSR does not drag
 //          them along with the moving background behind them.

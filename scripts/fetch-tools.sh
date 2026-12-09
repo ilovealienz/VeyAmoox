@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads DXC (HLSL->SPIR-V), wgpu-native (the demo scene's WebGPU) and the AppImage tooling into .tools
+# Downloads DXC (HLSL->SPIR-V) and the AppImage tooling into .tools
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$ROOT/.tools"; mkdir -p "$T/dxc" "$T/appimage"
@@ -18,14 +18,6 @@ if [ ! -x "$T/dxc/bin/dxc" ]; then
   fi
   if [ "$DXC_SHA" = PENDING ]; then echo "DXC $DXC_TAG SHA-256: $(sha256sum "$T/dxc.tgz" | cut -d' ' -f1)"; else check "$T/dxc.tgz" "$DXC_SHA"; fi
   tar xzf "$T/dxc.tgz" -C "$T/dxc"; chmod +x "$T/dxc/bin/dxc"
-fi
-# wgpu-native: WebGPU on Vulkan for the demo scene (Abyssal Garden), a fixed release, checked
-WGPU_VER=v29.0.0.0
-WGPU_SHA=cf614af80f23c6364a13f6569e7ae4ca7367ebf6062e3d3d6e80e205264636b4
-if [ ! -f "$T/wgpu/lib/libwgpu_native.a" ]; then
-  curl -sSL --fail --retry 5 --retry-delay 3 --retry-all-errors -o "$T/wgpu.zip" "https://github.com/gfx-rs/wgpu-native/releases/download/$WGPU_VER/wgpu-linux-x86_64-release.zip"
-  check "$T/wgpu.zip" "$WGPU_SHA"
-  rm -rf "$T/wgpu"; mkdir -p "$T/wgpu"; (cd "$T/wgpu" && python3 -m zipfile -e "$T/wgpu.zip" .)
 fi
 get() {   # url sha256 [name]
   local f="$T/appimage/${3:-$(basename "$1")}"

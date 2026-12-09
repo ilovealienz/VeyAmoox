@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors (https://github.com/DosukaSOL/PushFPS).
-// Ported into Veyra on 2026-11-19 from PushFPS shaders/PushHudLockUpdate.hlsl (commit 3be641ca); taken into VeyAmux for
-// Linux on 2026-11-20 from Veyra-NRVideo 2.2.0 shaders/HudLockUpdate.hlsl and adapted: VeyAmux's bindings, the previous
+// Ported into Veyra on 2026-11-19 from PushFPS shaders/PushHudLockUpdate.hlsl (commit 3be641ca); taken into VeyAmoox for
+// Linux on 2026-11-20 from Veyra-NRVideo 2.2.0 shaders/HudLockUpdate.hlsl and adapted: VeyAmoox's bindings, the previous
 // real frame kept in a ping-pong pair here (u1 = this frame, read as t1 next time), sRGB / PQ codes only.
 // HUD lock, step 1 (EnhanceChain::recordFg, FSR frame generation): per pixel, how long it has stayed the same (x, 0..1)
 // and how much contrast it has with its neighbours (y, a held maximum that fades).

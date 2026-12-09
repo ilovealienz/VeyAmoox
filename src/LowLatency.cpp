@@ -4,7 +4,7 @@
 #include <QQuickWindow>
 #include <dlfcn.h>
 
-LowLatency::LowLatency(QQuickWindow* window, veyamux::VkContext* ctx, const QString& layerLib, QObject* parent)
+LowLatency::LowLatency(QQuickWindow* window, veyamoox::VkContext* ctx, const QString& layerLib, QObject* parent)
     : QObject(parent), dev_(ctx->device()) {
     const auto& caps = ctx->caps();
     if (caps.antiLag) {
@@ -15,8 +15,8 @@ LowLatency::LowLatency(QQuickWindow* window, veyamux::VkContext* ctx, const QStr
         // the layer is already loaded by the Vulkan loader; RTLD_NOLOAD only hands us its handle
         layer_ = dlopen(layerLib.toLocal8Bit().constData(), RTLD_NOW | RTLD_NOLOAD);
         if (layer_) {
-            llSwapchain_ = reinterpret_cast<VkSwapchainKHR (*)()>(dlsym(layer_, "veyamux_ll_swapchain"));
-            llNextPresentId_ = reinterpret_cast<uint64_t (*)()>(dlsym(layer_, "veyamux_ll_next_present_id"));
+            llSwapchain_ = reinterpret_cast<VkSwapchainKHR (*)()>(dlsym(layer_, "veyamoox_ll_swapchain"));
+            llNextPresentId_ = reinterpret_cast<uint64_t (*)()>(dlsym(layer_, "veyamoox_ll_next_present_id"));
         }
         auto f = [this](const char* n) { return vkGetDeviceProcAddr(dev_, n); };
         setSleepMode_ = reinterpret_cast<PFN_vkSetLatencySleepModeNV>(f("vkSetLatencySleepModeNV"));

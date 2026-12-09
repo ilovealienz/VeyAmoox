@@ -1,8 +1,8 @@
-// VeyAmux for Linux: AMD FSR 4 (ML upscaling) through Vulkan.
+// VeyAmoox for Linux: AMD FSR 4 (ML upscaling) through Vulkan.
 //
 // The model, its weights and the shaders are AMD's (FidelityFX SDK 2.0.0, FSR 4.0.2, MIT), compiled to SPIR-V in the
-// separate VeyAmux-FSR4 add-on, which VeyAmux downloads when FSR 4 is chosen (PlayerBridge). This class is the part
-// of AMD's provider that VeyAmux needs, rewritten for Vulkan: the resources, the constants and the dispatch order
+// separate VeyAmux-FSR4 add-on, which VeyAmoox downloads when FSR 4 is chosen (PlayerBridge). This class is the part
+// of AMD's provider that VeyAmoox needs, rewritten for Vulkan: the resources, the constants and the dispatch order
 // (auto exposure off, linear colour, motion vectors at the input resolution, no jitter, no depth).
 //
 // Per frame: the pre-pass reprojects the history and turns colour, history and the recurrent features into the
@@ -16,7 +16,7 @@
 //   (VK_KHR_cooperative_matrix + VK_EXT_shader_float8 + VK_EXT_cooperative_matrix_maintenance1's conversions), in
 //   one-wave (32-invocation) groups; each network pass is followed by a small pass that resets its output's border.
 //   Used when the GPU has all of it and the add-on has the FP8 shaders; INT8 otherwise, or when FP8 fails to load.
-//   VEYAMUX_FSR4_FP8=0 never uses it; =emulate loads FP8 shaders without the checks (the add-on's emulated test
+//   VEYAMOOX_FSR4_FP8=0 never uses it; =emulate loads FP8 shaders without the checks (the add-on's emulated test
 //   build, on any GPU).
 #pragma once
 #include "VkContext.h"
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 class Fsr4Upscaler {
 public:
@@ -38,7 +38,7 @@ public:
     static bool supported(const VkContext& ctx, std::string* why = nullptr);
     // ... and the FP8 one on the matrix units?
     static bool fp8Supported(const VkContext& ctx, std::string* why = nullptr);
-    // false: INT8 only (a benchmark step comparing the two). Takes effect at the next frame.
+    // false: INT8 only (tests comparing the two). Takes effect at the next frame.
     void setFp8Allowed(bool on) { fp8Allowed_ = on; }
     // What runs: "FP8" / "INT8" (empty before the first frame), and why FP8 is not used (empty when it is)
     const char* pathName() const { return path_ < 0 ? "" : path_ == 1 ? "FP8" : "INT8"; }
@@ -91,4 +91,4 @@ private:
     float prevExposure_ = 1.0f;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

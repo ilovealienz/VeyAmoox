@@ -1,54 +1,22 @@
 import QtQuick
-import VeyAmux 1.0
+import VeyAmoox 1.0
 import "Strings.js" as S
 
-// The menu (P / the ✨ button / Select + Start on a controller): a panel on the right with six tabs, so each part has
-// room and nothing has to be shrunk to fit. On small screens (Steam Deck) it fills the window. The content is laid
-// out at a fixed design width and scaled with the window height, so it reads the same from the couch on a TV.
+// The settings panel (P / the ✨ button): a narrow panel on the right with six tabs. On small screens it fills the window.
 Rectangle {
     id: menu
-    function testScroll(y) { flickArea.contentY = y }   // (screenshots: VEYAMUX_TEST_TAB)
+    function testScroll(y) { flickArea.contentY = y }   // (screenshots: VEYAMOOX_TEST_TAB)
     property var tr: function (k) { return k }
     property bool open: false
     property bool compact: false
+    property real bottomInset: 0          // the bottom bar: the panel stops above it
+    readonly property real k: compact ? 1.25 : 1.33   // everything inside is laid out at 1x and scaled by this
     signal closeRequested()
     signal quitRequested()
+    signal awake()
 
-    // the controller (Main.qml padNav): what it steers, and how LB / RB move between the tabs
-    readonly property Item scopeItem: tabContent
-    readonly property Flickable flick: flickArea
-    readonly property real fit: contentScale
-    // a control inside the scrolling settings (not the header with the tabs): where the controller starts
-    function inContent(t) { for (var p = t; p; p = p.parent) if (p === flickArea.contentItem) return true; return false }
-    property bool netOpen: false
-    property var net: ({ state: 0, ping: 0, delay: 0, port: 0 })
-    property var netAddrs: []
-    component NetField: Rectangle {
-        id: nf
-        property alias text: nfIn.text
-        property string placeholder
-        signal accepted()
-        height: 34; radius: 9 * Theme.round; color: Theme.surface; border.color: nfIn.activeFocus ? Theme.accentLine : Theme.border
-        TextInput {
-            id: nfIn; anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-            verticalAlignment: TextInput.AlignVCenter; color: Theme.text; font.pixelSize: 15; clip: true; selectByMouse: true; maximumLength: 260
-            onAccepted: nf.accepted()
-            Text { font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter; visible: !parent.text && !parent.activeFocus
-                text: nf.placeholder; color: Theme.dim; font.pixelSize: 15; width: parent.width; elide: Text.ElideRight }
-        }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: nfIn.forceActiveFocus() }
-    }
-    property bool slotsOpen: false
-    property var slots: []
-    function switchTab(step) { tab = (tab + step + tabs.length) % tabs.length; flickArea.contentY = 0 }
 
     property int tab: 0
-    property bool mapOpen: false             // the game's controller layout rows are shown
-    function physName(p) {
-        const n = {0: "A / ✕", 1: "B / ○", 2: "X / □", 3: "Y / △", 8: "LB / L1", 9: "RB / R1", 16: "LT / L2", 17: "RT / R2", 12: "Menu / Options", 13: "View / Share"}
-        return n[p] !== undefined ? n[p] : tr("gameControlsNone")
-    }
-    // --tab=N opens the menu on tab N (screenshots, tests)
     Component.onCompleted: { for (const a of Qt.application.arguments) if (a.startsWith("--tab=")) tab = parseInt(a.substring(6)) }
     readonly property var tabs: [
         { key: "tabPicture", icon: "icons/picture.svg" },
@@ -56,44 +24,53 @@ Rectangle {
         { key: "tabDisplay", icon: "icons/display.svg" },
         { key: "tabSound", icon: "icons/volume.svg" },
         { key: "tabRecord", icon: "icons/record.svg" },
-        { key: "tabSystem", icon: "icons/system.svg" }
-    ].concat(player.debugBuild ? [{ key: "tabDebug", icon: "icons/bug.svg" }] : [])
+        { key: "Debug", icon: "icons/bug.svg" }
+    ]
     readonly property var scales: [1.0, 1.5, 2.0, 3.0]
 
-    readonly property real designW: 600
-    readonly property real contentScale: compact ? Math.max(0.9, Math.min(1.35, (width - 40) / designW))
-                                                 : Math.max(1.0, Math.min(1.8, (parent ? parent.height : 1080) / 1000))
-    width: compact ? (parent ? parent.width : 800) : Math.min((parent ? parent.width : 1200) - 24, designW * contentScale + 48)
-    height: compact ? (parent ? parent.height : 600) : (parent ? parent.height - 24 : 600)
-    x: compact ? 0 : (parent ? parent.width - width - 12 : 0)
-    y: compact ? 0 : 12
-    radius: compact ? 0 : 18 * Theme.round
+    width: compact ? (parent ? parent.width : 800) : 390 * k
+    height: (parent ? parent.height : 600) - bottomInset - (compact ? 0 : 16)
+    x: compact ? 0 : (parent ? parent.width - width - 8 : 0)
+    y: compact ? 0 : 8
+    radius: compact ? 0 : 6 * Theme.round
     opacity: open ? 1 : 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: 160 } }
+    Behavior on opacity { NumberAnimation { duration: 120 } }
     // HDR output: fully opaque (bright HDR video behind a see-through panel greys it out)
-    color: player.hdrOutputActive || compact || !player.hasMedia ? Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 1) : Theme.panel
+    color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, player.hdrOutputActive ? 1 : 0.88)
     border.color: Theme.border
-    Rectangle { x: 18; width: parent.width - 36; height: 2; radius: 1 * Theme.round; gradient: Theme.sunset; opacity: 0.85 }
-    MouseArea { objectName: "padSkip"; anchors.fill: parent; hoverEnabled: true; onPositionChanged: menu.awake() }
-    signal awake()
+    // (right clicks and the wheel stop here, so they do not pause the video or change the volume behind the panel)
+    MouseArea { objectName: "padSkip"; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons
+        onPositionChanged: menu.awake(); onWheel: (w) => w.accepted = true }
 
     // ---------------------------------------------------------------- building blocks
-    component Title: Text { font.family: Theme.headFont; font.capitalization: Theme.headCaps ? Font.AllUppercase : Font.MixedCase
-        color: Theme.heading; font.pixelSize: 22 * Theme.headScale; font.weight: Font.Bold; font.letterSpacing: 0.5; width: parent ? parent.width : 100; elide: Text.ElideRight }
-    component Label_: Text { font.family: Theme.font; color: Theme.label; font.pixelSize: 16; width: parent ? parent.width : 100; wrapMode: Text.Wrap }
-    component Hint: Text { font.family: Theme.font; color: Theme.muted; font.pixelSize: 14; width: parent ? parent.width : 100; wrapMode: Text.Wrap; lineHeight: 1.15 }
+    readonly property int fs: 13   // body text
+    component Head: Text { font.family: Theme.font; color: Theme.muted; font.pixelSize: 11; font.weight: Font.DemiBold
+        font.capitalization: Font.AllUppercase; font.letterSpacing: 0.8; topPadding: 6; width: parent ? parent.width : 100 }
+    component Label_: Text { font.family: Theme.font; color: Theme.label; font.pixelSize: menu.fs; width: parent ? parent.width : 100; elide: Text.ElideRight }
+    // a status or warning line (plain explanations are left out)
+    component Note: Text { font.family: Theme.font; color: Theme.warn; font.pixelSize: 12; width: parent ? parent.width : 100; wrapMode: Text.Wrap
+        visible: text !== "" }
     component Sep: Rectangle { width: parent ? parent.width : 100; height: 1; color: Theme.line }
     component SwitchRow: Item {
         id: sr
         property string text
         property bool checked: false
         property bool active: true
+        property string key            // its keyboard shortcut, shown beside the switch
         signal toggled(bool v)
-        width: parent ? parent.width : 100; height: Math.max(30, srText.implicitHeight)
+        width: parent ? parent.width : 100; height: 24
         opacity: active ? 1 : 0.45
-        Text { id: srText; font.family: Theme.font; text: sr.text; color: Theme.label; font.pixelSize: 16; width: parent.width - 62; wrapMode: Text.Wrap; anchors.verticalCenter: parent.verticalCenter }
+        Text { font.family: Theme.font; text: sr.text; color: Theme.label; font.pixelSize: menu.fs; width: parent.width - 44 - (sr.key !== "" ? 40 : 0)
+            elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter }
+        KeyChip { visible: sr.key !== ""; text: sr.key; anchors { right: parent.right; rightMargin: 42; verticalCenter: parent.verticalCenter } }
         ToggleSwitch { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: sr.checked; onToggled: (v) => { if (sr.active) sr.toggled(v) } }
+    }
+    component KeyChip: Rectangle {
+        property alias text: kcText.text
+        width: Math.max(22, kcText.implicitWidth + 10); height: 18; radius: 3 * Theme.round
+        color: "transparent"; border.color: Theme.border
+        Text { id: kcText; anchors.centerIn: parent; font.family: Theme.font; font.pixelSize: 11; color: Theme.muted }
     }
     component Btn: Rectangle {
         id: b
@@ -101,924 +78,514 @@ Rectangle {
         property bool primary: false
         property bool danger: false
         signal clicked()
-        width: bText.implicitWidth + 26; height: 34; radius: 10 * Theme.round
-        color: danger ? (bMa.containsMouse ? "#ff6b6b" : "#e04848") : (bMa.containsMouse ? Theme.surfaceHover : Theme.surface)
-        gradient: primary && !danger ? (bMa.containsMouse ? Theme.sunsetHover : Theme.sunset) : null
-        border.width: Theme.edge; border.color: "#000000"
-        Text { id: bText; font.family: Theme.font; anchors.centerIn: parent; text: b.text; color: b.primary || b.danger ? Theme.accentInk : Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+        width: bText.implicitWidth + 18; height: 24; radius: 4 * Theme.round
+        color: danger ? (bMa.containsMouse ? "#f07b66" : Theme.live)
+             : primary ? (bMa.containsMouse ? Theme.accentHover : Theme.accent)
+             : (bMa.containsMouse ? Theme.surfaceHover : Theme.surface)
+        Text { id: bText; font.family: Theme.font; anchors.centerIn: parent; text: b.text; font.pixelSize: 12
+            color: b.primary || b.danger ? Theme.accentInk : Theme.text }
         MouseArea { id: bMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
     }
-    component Param: Column {
+    component Param: Item {
         id: p
         property string label
         property real from; property real to; property real value; property real neutral: NaN
         property int decimals: 2
+        property string suffix
         signal moved(real v)
-        width: parent ? parent.width : 100; spacing: 4
-        Row {
-            width: parent.width
-            Text { font.family: Theme.font; text: p.label; color: Theme.label; font.pixelSize: 16; width: parent.width - 60 }
-            Text { font.family: Theme.font; text: p.value.toFixed(p.decimals); color: Theme.text; font.pixelSize: 16; width: 60; horizontalAlignment: Text.AlignRight }
+        width: parent ? parent.width : 100; height: 22
+        Text { id: pl; font.family: Theme.font; text: p.label; color: Theme.label; font.pixelSize: menu.fs; width: 96; elide: Text.ElideRight
+            anchors.verticalCenter: parent.verticalCenter }
+        VSlider { anchors { left: pl.right; right: pv.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            k: 0.8; from: p.from; to: p.to; value: p.value; neutral: p.neutral; onMoved: (v) => p.moved(v) }
+        Text { id: pv; font.family: Theme.font; text: p.value.toFixed(p.decimals) + p.suffix; color: Theme.muted; font.pixelSize: 12; width: 44
+            horizontalAlignment: Text.AlignRight; anchors { right: parent.right; verticalCenter: parent.verticalCenter } }
+    }
+    // a list to pick one from (sound output, microphone)
+    component PickList: Column {
+        id: pk
+        property var items: []      // [{name, desc}]
+        property string current
+        signal picked(string name)
+        width: parent ? parent.width : 100; spacing: 2
+        Repeater {
+            model: pk.items
+            delegate: Rectangle {
+                required property var modelData
+                readonly property bool sel: pk.current === modelData.name
+                width: pk.width; height: 24; radius: 4 * Theme.round
+                color: sel ? Theme.accentSoft : (plMa.containsMouse ? Theme.surfaceHover : "transparent")
+                Text { font.family: Theme.font; anchors { left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: modelData.desc; elide: Text.ElideRight; font.pixelSize: 12; color: parent.sel ? Theme.heading : Theme.text }
+                MouseArea { id: plMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pk.picked(modelData.name) }
+            }
         }
-        VSlider { width: parent.width; from: p.from; to: p.to; value: p.value; neutral: p.neutral; onMoved: (v) => p.moved(v) }
+    }
+    // frame generation modes
+    component Radio: Rectangle {
+        id: rd
+        property int mode
+        property string text
+        property bool usable: true
+        readonly property bool sel: player.frameGenMode === mode
+        width: parent ? parent.width : 100; height: 24; radius: 4 * Theme.round
+        opacity: usable ? 1 : 0.45
+        color: sel ? Theme.accentSoft : (rdMa.containsMouse && usable ? Theme.surfaceHover : "transparent")
+        Rectangle { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 5
+            color: "transparent"; border.color: rd.sel ? Theme.accent : Theme.dim; border.width: 2
+            Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: Theme.accent; visible: rd.sel } }
+        Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.family: Theme.font; text: rd.text; font.pixelSize: menu.fs
+            color: rd.sel ? Theme.heading : Theme.text }
+        MouseArea { id: rdMa; anchors.fill: parent; hoverEnabled: true; enabled: rd.usable; cursorShape: Qt.PointingHandCursor
+            onClicked: player.frameGenMode = rd.mode }
     }
 
-    // ---------------------------------------------------------------- header: logo, name, version, close
     Item {
-        id: header
-        x: 20; y: 14; width: parent.width - 40; height: 44
-        Row {
-            spacing: 10; anchors.verticalCenter: parent.verticalCenter
-            Image { source: Theme.logo; sourceSize: Qt.size(30, 30); width: 30; height: 30; anchors.verticalCenter: parent.verticalCenter }
-            Text { font.family: Theme.headFont; font.capitalization: Theme.headCaps ? Font.AllUppercase : Font.MixedCase; text: "VeyAmux"; color: Theme.heading
-                font.pixelSize: 22 * Theme.headScale; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
-            Text { font.family: Theme.font; text: player.appVersion; color: Theme.dim; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
-            Rectangle {   // VeyAmux Debug: always visible, so a screenshot shows which build it is
-                visible: player.debugBuild
-                anchors.verticalCenter: parent.verticalCenter
-                width: dbgPill.implicitWidth + 16; height: 22; radius: 11 * Theme.round; color: Theme.warn
-                Text { id: dbgPill; font.family: Theme.font; anchors.centerIn: parent; font.pixelSize: 13; font.weight: Font.Bold; color: "#1a1020"; text: "DEBUG" }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: menu.tab = 6 }
-            }
-            Rectangle {   // a new version: one click to the System tab
-                visible: player.updateState === "available" || player.updateState === "ready"
-                anchors.verticalCenter: parent.verticalCenter
-                width: updPill.implicitWidth + 20; height: 24; radius: 12 * Theme.round; gradient: Theme.sunset
-                Text { id: updPill; font.family: Theme.font; anchors.centerIn: parent; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.accentInk
-                    text: player.updateState === "ready" ? tr("updRestart") : tr("updBanner").replace("%1", player.updateVersion) }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: menu.tab = 5 }
-            }
-        }
-        Row { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-            IconButton { size: 40; source: "icons/power.svg"; onClicked: menu.quitRequested() }   // Quit VeyAmux
-            IconButton { size: 40; source: "icons/close.svg"; onClicked: menu.closeRequested() } }
-    }
+    id: body
+    width: menu.width / menu.k; height: menu.height / menu.k
+    scale: menu.k; transformOrigin: Item.TopLeft
 
-    // ---------------------------------------------------------------- a game or a video from the Media / Games page:
-    // its own controls (also reachable with a controller, which has no bottom bar)
-    Flow {
-        id: nowBar
-        x: 20; anchors.top: header.bottom; anchors.topMargin: visible ? 8 : 0
-        width: parent.width - 40; spacing: 8
-        visible: player.hasMedia || player.retroActive || media.playingFromLibrary || player.subtitleTracks.length > 0 || player.audioTracks.length > 1
-        height: visible ? implicitHeight : 0
-        Btn { visible: player.retroActive; text: tr("gameSave"); onClicked: player.retroSaveState() }
-        Btn { visible: player.retroActive; text: tr("gameLoad"); onClicked: player.retroLoadState() }
-        Btn { visible: player.retroActive; text: tr("gameSlots") + (menu.slotsOpen ? " ▴" : " ▾")
-            onClicked: { menu.slotsOpen = !menu.slotsOpen; if (menu.slotsOpen) menu.slots = player.retroSlots() } }
-        Btn { visible: player.retroActive; text: tr("netTitle") + (menu.netOpen ? " ▴" : " ▾")
-            onClicked: { menu.netOpen = !menu.netOpen; if (menu.netOpen) { menu.net = player.retroNetStatus(); menu.netAddrs = player.localAddresses() } } }
-        Btn { visible: player.retroActive; text: tr("gameReset"); onClicked: player.retroReset() }
-        // netplay: two VeyAmux with the same game; the host is player 1
-        Column {
-            visible: player.retroActive && menu.netOpen
-            width: parent.width; spacing: 8
-            Timer { interval: 500; repeat: true; running: menu.open && menu.netOpen && player.retroActive; onTriggered: menu.net = player.retroNetStatus() }
-            Text { width: parent.width; wrapMode: Text.Wrap; font.family: Theme.font; font.pixelSize: 14
-                color: menu.net.state === 3 ? Theme.ok : Theme.muted
-                text: menu.net.state === 3 ? tr("netPlaying").arg(menu.net.ping).arg(menu.net.delay)
-                    : menu.net.state === 1 ? tr("netWaiting").arg(menu.netAddrs.length ? menu.netAddrs.join(", ") : "?").arg(menu.net.port)
-                    : menu.net.state === 2 ? tr("netConnecting") : tr("netHint") }
-            Row {
-                visible: !menu.net.state; spacing: 8
-                Btn { text: tr("netHost"); onClicked: player.retroNetHost(55435) }
-            }
-            Row {
-                visible: !menu.net.state; spacing: 8
-                NetField { id: netAddr; width: Math.min(240, nowBar.width - 120); placeholder: "192.168.1.20"; text: player.retroNetLastJoin()
-                    onAccepted: player.retroNetJoin(text) }
-                Btn { text: tr("netJoin"); onClicked: player.retroNetJoin(netAddr.text) }
-            }
-            Btn { visible: menu.net.state > 0; text: tr("netStop"); danger: true; onClicked: player.retroNetStop() }
-        }
-        // save states 1-6 with a picture of the moment each was saved
-        Grid {
-            visible: player.retroActive && menu.slotsOpen
-            width: parent.width; columns: 3; spacing: 8
-            Connections { target: player; function onRetroSlotsChanged() { menu.slots = player.retroSlots() } }
-            Repeater {
-                model: menu.slots
-                delegate: Rectangle {
-                    required property var modelData
-                    width: (nowBar.width - 16) / 3; height: width * 0.75 + 74; radius: 10 * Theme.round
-                    color: Theme.surface; border.color: Theme.border
-                    Column {
-                        anchors { fill: parent; margins: 6 } spacing: 4
-                        Rectangle {
-                            width: parent.width; height: width * 0.75 - 4; color: "black"; radius: 6 * Theme.round; clip: true
-                            Image { anchors.fill: parent; source: modelData.thumb; fillMode: Image.PreserveAspectFit; asynchronous: true; cache: false }
-                            Text { anchors.centerIn: parent; visible: !modelData.used; text: tr("slotEmpty"); color: Theme.dim; font.family: Theme.font; font.pixelSize: 14 }
-                        }
-                        Text { width: parent.width; elide: Text.ElideRight; font.family: Theme.font; font.pixelSize: 13; color: Theme.muted
-                            text: tr("slot") + " " + modelData.slot + (modelData.used ? "  ·  " + modelData.time : "") }
-                        Row {
-                            spacing: 6
-                            Btn { text: tr("gameSave"); onClicked: player.retroSaveSlot(modelData.slot) }
-                            Btn { visible: modelData.used; text: tr("gameLoad"); onClicked: { player.retroLoadSlot(modelData.slot); menu.open = false } }
-                        }
-                    }
-                }
-            }
-        }
-        // run-ahead (the game's own input delay taken away) and rewind, kept for this system
-        Item { visible: player.retroActive; width: parent.width; height: 1 }
-        Text { visible: player.retroActive; height: 38; verticalAlignment: Text.AlignVCenter; font.family: Theme.font
-            text: tr("runAhead"); color: Theme.label; font.pixelSize: 14 }
-        Repeater {
-            model: player.retroActive ? [0, 1, 2] : []
-            delegate: Btn { required property int modelData; text: modelData === 0 ? tr("subsOff") : modelData === 1 ? tr("frame1") : modelData + " " + tr("frames")
-                opacity: player.retroRunAhead === modelData ? 1 : 0.6; onClicked: player.retroRunAhead = modelData }
-        }
-        Btn { visible: player.retroActive; text: tr("rewind") + (player.retroRewind ? " ✓" : ""); opacity: player.retroRewind ? 1 : 0.6
-            onClicked: player.retroRewind = !player.retroRewind }
-        Text { visible: player.retroActive; width: parent.width; wrapMode: Text.Wrap; font.family: Theme.font; color: Theme.dim; font.pixelSize: 12
-            text: tr("runAheadHint") + " " + (player.retroRewindOnL2 ? tr("rewindHintL2") : tr("rewindHintKey")) }
-        // arcade: light guns (players 1 and 2 in gun games, from the next start) and the crosshair
-        Item { visible: player.retroGunGame; width: parent.width; height: 1 }
-        Btn { visible: player.retroGunGame; text: tr("lightgun") + (player.retroLightgun ? " ✓" : ""); opacity: player.retroLightgun ? 1 : 0.6
-            onClicked: player.retroLightgun = !player.retroLightgun }
-        Btn { visible: player.retroGunGame && player.retroLightgun; text: tr("crosshair") + (player.retroCrosshair ? " ✓" : ""); opacity: player.retroCrosshair ? 1 : 0.6
-            onClicked: player.retroCrosshair = !player.retroCrosshair }
-        Btn { visible: player.retroGunGame && player.retroLightgun
-            text: tr("gunBorder") + ": " + [tr("subsOff"), tr("gunBorderThin"), tr("gunBorderMedium"), tr("gunBorderThick")][player.retroGunBorder]
-            opacity: player.retroGunBorder > 0 ? 1 : 0.6; onClicked: player.retroGunBorder = (player.retroGunBorder + 1) % 4 }
-        Text { visible: player.retroGunGame; width: parent.width; wrapMode: Text.Wrap; font.family: Theme.font; color: Theme.dim; font.pixelSize: 12
-            text: tr("lightgunHint") + (player.retroGunInfo !== "" ? " " + tr("lightgunFound") + " " + player.retroGunInfo : "") }
-        // the emulator for this system (from the next start), when it has more than one
-        Item { visible: player.retroActive && player.retroCores.length > 1; width: parent.width; height: 1 }
-        Text { visible: player.retroActive && player.retroCores.length > 1; height: 38; verticalAlignment: Text.AlignVCenter; font.family: Theme.font
-            text: tr("gameEmulator"); color: Theme.label; font.pixelSize: 14 }
-        Repeater {
-            model: player.retroActive && player.retroCores.length > 1 ? player.retroCores : []
-            delegate: Btn { required property string modelData; text: modelData.replace(/_/g, " ")
-                opacity: player.retroCore === modelData ? 1 : 0.6; onClicked: player.retroCore = modelData }
-        }
-        Text { visible: player.retroActive && player.retroCores.length > 1 && player.retroCore !== player.retroCoreRunning
-            width: parent.width; wrapMode: Text.Wrap; font.family: Theme.font; color: Theme.dim; font.pixelSize: 12
-            text: tr("gameEmulatorNext") }
-        // the controller layout for this system: a press moves the console button to the next controller button
-        Item { visible: player.retroActive; width: parent.width; height: 1 }
-        Btn { visible: player.retroActive; text: tr("gameControls") + (menu.mapOpen ? " ▴" : " ▾"); onClicked: menu.mapOpen = !menu.mapOpen }
-        Repeater {
-            model: player.retroActive && menu.mapOpen ? player.retroMap : []
-            delegate: Btn { required property var modelData; required property int index
-                text: modelData.button + "  ←  " + menu.physName(modelData.phys); onClicked: player.cycleRetroMap(index) }
-        }
-        Btn { visible: player.retroActive && menu.mapOpen; text: tr("gameControlsReset"); onClicked: player.resetRetroMap() }
-        Text { visible: player.retroActive && menu.mapOpen; width: parent.width; wrapMode: Text.Wrap; font.family: Theme.font; color: Theme.dim; font.pixelSize: 12
-            text: tr("gameControlsHint") }
-        Item { visible: player.retroActive; width: parent.width; height: 1 }
-        Btn { visible: player.retroActive && player.retroDiscs > 1; primary: true
-            text: tr("gameDisc").replace("%1", player.retroDisc % player.retroDiscs + 1).replace("%2", player.retroDiscs)
-            onClicked: player.retroNextDisc() }
-        // sound tracks (language and format), when there is more than one
-        Text { visible: player.audioTracks.length > 1; height: 38; verticalAlignment: Text.AlignVCenter; font.family: Theme.font
-            text: tr("soundTrack"); color: Theme.label; font.pixelSize: 14 }
-        Repeater {
-            model: player.audioTracks.length > 1 ? player.audioTracks : []
-            delegate: Btn { required property var modelData; text: modelData.name; opacity: player.audioTrack === modelData.id ? 1 : 0.6
-                onClicked: player.audioTrack = modelData.id }
-        }
-        Item { visible: player.audioTracks.length > 1 && player.subtitleTracks.length > 0; width: parent.width; height: 1 }
-        // subtitles: off and each track
-        Text { visible: player.subtitleTracks.length > 0; height: 38; verticalAlignment: Text.AlignVCenter; font.family: Theme.font
-            text: tr("subtitles"); color: Theme.label; font.pixelSize: 14 }
-        Btn { visible: player.subtitleTracks.length > 0; text: tr("subsOff"); primary: false; opacity: player.subtitleTrack < 0 ? 1 : 0.6
-            onClicked: player.subtitleTrack = -1 }
-        Repeater {
-            model: player.subtitleTracks
-            delegate: Btn { required property var modelData; text: modelData.name; opacity: player.subtitleTrack === modelData.id ? 1 : 0.6
-                onClicked: player.subtitleTrack = modelData.id }
-        }
-        // the size of text subtitles
-        Item { visible: player.subtitleTracks.length > 0; width: parent.width; height: 1 }
-        Text { visible: player.subtitleTracks.length > 0; height: 38; verticalAlignment: Text.AlignVCenter; font.family: Theme.font
-            text: tr("subtitleSize"); color: Theme.label; font.pixelSize: 14 }
-        Repeater {
-            model: player.subtitleTracks.length > 0 ? tr("subtitleSizes") : []
-            delegate: Btn { required property string modelData; required property int index; text: modelData
-                opacity: player.subtitleSize === index ? 1 : 0.6; onClicked: player.subtitleSize = index }
-        }
-        // Jellyfin / Plex: the file as it is, or converted by the server to less data (a slow network, away from home)
-        Item { visible: media.streaming; width: parent.width; height: 1 }
-        Text { visible: media.streaming; height: 38; verticalAlignment: Text.AlignVCenter; font.family: Theme.font
-            text: tr("streamQuality"); color: Theme.label; font.pixelSize: 14 }
-        Repeater {
-            model: media.streaming ? [0, 20, 8, 4] : []
-            delegate: Btn { required property int modelData; text: modelData === 0 ? tr("qualityOriginal") : modelData + " Mbit/s"
-                opacity: media.quality === modelData ? 1 : 0.6; onClicked: media.quality = modelData }
-        }
-        Text { visible: media.streaming; width: parent.width; wrapMode: Text.Wrap; font.family: Theme.font; color: Theme.dim; font.pixelSize: 12
-            text: tr("streamQualityHint") }
-        // closing what plays (with the controller too): a game, a film from the library, or a capture card, the
-        // demo (Abyssal Garden) or a file - back to the start screen
-        Item { visible: player.hasMedia || player.retroActive || media.playingFromLibrary; width: parent.width; height: 1 }
-        // a PlayStation stream: its microphone, and closing it as Remote Play's "When the stream ends" says (ask: both
-        // ways side by side; rest mode: the close button puts the console to sleep)
-        Btn { visible: player.psStreaming; text: player.psMic ? tr("psMicOff") : tr("psMicOn"); primary: false
-            onClicked: player.psToggleMic() }
-        Btn { visible: player.psStreaming && player.psOnEnd === 0; text: tr("psRestMode"); onClicked: { menu.closeRequested(); player.psRestMode() } }
-        Btn { visible: player.hasMedia || player.retroActive || media.playingFromLibrary; primary: true
-            text: tr(player.retroActive ? "gameQuit" : media.playingFromLibrary ? "mediaStop"
-                     : player.psStreaming && player.psOnEnd === 1 ? "psRestMode" : "closeSource")
-            onClicked: { menu.closeRequested(); if (media.playingFromLibrary) media.stopPlayback(); else player.stopSource() } }
-    }
-
-    // ---------------------------------------------------------------- tabs
+    // ---------------------------------------------------------------- header: tabs, quit, close
     Row {
         id: tabBar
-        x: 16; anchors.top: nowBar.bottom; anchors.topMargin: 10
-        width: parent.width - 32; spacing: 4
+        x: 6; y: 6
+        spacing: 2
         Repeater {
             model: menu.tabs
             delegate: Rectangle {
                 required property var modelData
                 required property int index
                 readonly property bool sel: menu.tab === index
-                width: (tabBar.width - (menu.tabs.length - 1) * tabBar.spacing) / menu.tabs.length; height: 62; radius: 12 * Theme.round
+                width: 34; height: 30; radius: 4 * Theme.round
                 color: sel ? Theme.accentSoft : (tMa.containsMouse ? Theme.surfaceHover : "transparent")
-                border.color: sel ? Theme.accentLine : "transparent"; border.width: 1
-                Column {
-                    anchors.centerIn: parent; spacing: 4
-                    Image { source: modelData.icon; width: 22; height: 22; sourceSize: Qt.size(44, 44); anchors.horizontalCenter: parent.horizontalCenter; opacity: sel ? 1 : 0.75 }
-                    Text { font.family: Theme.font; text: tr(modelData.key); color: sel ? Theme.heading : Theme.label; font.pixelSize: 14
-                        font.weight: sel ? Font.DemiBold : Font.Normal; anchors.horizontalCenter: parent.horizontalCenter
-                        width: Math.min(implicitWidth, tabBar.width / 6 - 4); elide: Text.ElideRight }
-                }
-                Rectangle { visible: sel; anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: parent.width * 0.5; height: 3; radius: 1.5; gradient: Theme.sunset }
+                Image { anchors.centerIn: parent; source: modelData.icon; width: 16; height: 16; sourceSize: Qt.size(32, 32); opacity: sel ? 1 : 0.6 }
+                Rectangle { visible: sel; anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: 16; height: 2; color: Theme.accent }
                 MouseArea { id: tMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { menu.tab = index; flickArea.contentY = 0 } }
             }
         }
     }
-    Rectangle { anchors.top: tabBar.bottom; anchors.topMargin: 8; x: 16; width: parent.width - 32; height: 1; color: Theme.line }
+    Text { anchors { left: tabBar.right; leftMargin: 10; verticalCenter: tabBar.verticalCenter } font.family: Theme.font; font.pixelSize: menu.fs
+        font.weight: Font.DemiBold; color: Theme.heading; text: tr(menu.tabs[menu.tab].key) }
+    Row {
+        anchors { right: parent.right; rightMargin: 4; verticalCenter: tabBar.verticalCenter }
+        Repeater {
+            model: [{ icon: "icons/power.svg", act: 0 }, { icon: "icons/close.svg", act: 1 }]
+            delegate: Rectangle {
+                required property var modelData
+                width: 30; height: 30; radius: 4 * Theme.round
+                color: hMa.containsMouse ? Theme.surfaceHover : "transparent"
+                Image { anchors.centerIn: parent; source: modelData.icon; width: 16; height: 16; sourceSize: Qt.size(32, 32); opacity: 0.85 }
+                MouseArea { id: hMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: modelData.act === 0 ? menu.quitRequested() : menu.closeRequested() }
+            }
+        }
+    }
+    Rectangle { anchors.top: tabBar.bottom; anchors.topMargin: 6; width: parent.width; height: 1; color: Theme.line }
 
     // ---------------------------------------------------------------- content (one tab at a time, scrolls)
     Flickable {
         id: flickArea
-        anchors { top: tabBar.bottom; topMargin: 16; left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 12 }
+        anchors { top: tabBar.bottom; topMargin: 7; left: parent.left; right: parent.right; bottom: parent.bottom }
         clip: true
         contentWidth: width
-        contentHeight: tabContent.height * menu.contentScale + 24
+        contentHeight: pages.height + 16
         boundsBehavior: Flickable.StopAtBounds
         Item {
-            id: tabContent
-            width: menu.designW
-            height: pages.children[menu.tab] ? pages.children[menu.tab].height : 0
-            transformOrigin: Item.TopLeft
-            scale: menu.contentScale
-            x: (flickArea.width - width * scale) / 2
-            Item {
-                id: pages
-                width: parent.width
+            id: pages
+            width: Math.min(flickArea.width - 24, 420)
+            x: (flickArea.width - width) / 2; y: 6
+            height: children[menu.tab] ? children[menu.tab].height : 0
 
-                // ======================================== Picture
+            // ======================================== Picture
+            Column {
+                visible: menu.tab === 0
+                width: parent.width; spacing: 6
+                SwitchRow { text: tr("enhance"); checked: player.enhance; onToggled: (v) => player.enhance = v }
                 Column {
-                    visible: menu.tab === 0
-                    width: parent.width; spacing: 16
-                    SwitchRow { text: tr("enhance"); checked: player.enhance; onToggled: (v) => player.enhance = v }
-                    // anti-flicker first: with frame generation on it matters most for a clean picture (flickering
-                    // detail is what frame generation makes worse)
-                    Column {
-                        width: parent.width; spacing: 10; opacity: player.enhance ? 1 : 0.45
-                        SwitchRow { text: tr("deflicker"); checked: player.deflicker; active: player.enhance; onToggled: (v) => player.deflicker = v }
-                        Hint { text: tr("deflickerHint") }
+                    width: parent.width; spacing: 6; opacity: player.enhance ? 1 : 0.45; enabled: player.enhance
+                    Head { text: tr("upscale") }
+                    Segmented { width: parent.width; model: [tr("native"), "1.5×", "2×", "3×"]
+                        current: { var i = menu.scales.indexOf(Math.round(player.scale * 10) / 10); return i < 0 ? 0 : i }
+                        onPicked: (i) => player.scale = menu.scales[i] }
+                    Segmented { width: parent.width
+                        readonly property var values: [3, 0, 1, 4]   // NIS | SGSR | FSR 3.1 | FSR 4 (the saved settings)
+                        model: ["NIS", "SGSR", "FSR 3.1", "FSR 4"]
+                        current: Math.max(0, values.indexOf(player.upscaler)); onPicked: (i) => player.upscaler = values[i] }
+                    // FSR 4 is a download: say when it is missing, being fetched, or cannot run here; and any upscaler error
+                    Note {
+                        readonly property bool fsr4Waiting: player.upscaler === 4 && player.fsr4State !== 3
+                        color: player.upscaler === 4 && player.fsr4State === 3 && player.upscalerError === "" ? Theme.ok
+                             : player.fsr4State === 2 && fsr4Waiting ? Theme.label : Theme.warn
+                        text: player.upscalerError !== "" && !fsr4Waiting ? tr("fsrFallback").replace("FSR 3.1", player.upscaler === 4 ? "FSR 4" : "FSR 3.1") + player.upscalerError
+                              : player.upscaler === 4 && player.fsr4State === 3 ? tr("fsr4Ready") + (player.fsr4Path !== "" ? " (" + player.fsr4Path + ")" : "")
+                              : !fsr4Waiting ? ""
+                              : player.fsr4State === 0 ? tr("fsr4NoGpu") : player.fsr4State === 2 ? player.fsr4Text
+                              : player.fsr4State === 4 ? tr("fsr4NotYet")
+                              : tr("fsr4Missing") + (player.fsr4Text !== "" ? "\n" + player.fsr4Text : "")
                     }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 10; opacity: player.enhance ? 1 : 0.45
-                        Label_ { text: tr("upscale") }
-                        Segmented {
-                            width: parent.width; enabled: player.enhance
-                            model: [tr("native"), "1.5×", "2×", "3×"]
-                            current: { var i = menu.scales.indexOf(Math.round(player.scale * 10) / 10); return i < 0 ? 0 : i }
-                            onPicked: (i) => player.scale = menu.scales[i]
+                    Btn { visible: player.upscaler === 4 && player.fsr4State === 1; text: tr("fsr4Get"); primary: true; onClicked: player.installFsr4() }
+                    // when the choice above does nothing or something else than upscaling (EnhanceChain::process)
+                    Note {
+                        readonly property bool native_: player.scale <= 1.001
+                        readonly property string name: ({ 0: "SGSR", 1: "FSR 3.1", 3: "NIS", 4: "FSR 4" })[player.upscaler] || ""
+                        color: Theme.label
+                        text: player.retroTv || player.pixelPerfect ? tr("upOffRetro")
+                            : native_ && (player.upscaler === 0 || player.upscaler === 3) ? tr("upNeedsScale").replace("%1", name)
+                            : native_ && (player.upscaler === 1 || (player.upscaler === 4 && player.fsr4State === 3)) ? tr("upNativeAa").replace("%1", name)
+                            : ""
+                    }
+
+                    Head { text: tr("denoise") }
+                    Segmented { width: parent.width; model: tr("denoiseModes"); current: player.denoise; onPicked: (i) => player.denoise = i }
+                    Segmented { visible: player.denoise > 0; width: parent.width; model: tr("denoiseLevels")
+                        current: player.denoiseStrength; onPicked: (i) => player.denoiseStrength = i }
+
+                    Head { text: tr("tabPicture") }
+                    SwitchRow { text: tr("deflicker"); checked: player.deflicker; onToggled: (v) => player.deflicker = v }
+                    SwitchRow { text: tr("aa"); checked: player.fxaa; onToggled: (v) => player.fxaa = v }
+                    Segmented { visible: player.fxaa; width: parent.width; model: ["FXAA", "SMAA"]
+                        current: player.smaa ? 1 : 0; onPicked: (i) => player.smaa = i === 1 }
+                    Param { label: tr("sharpen"); from: 0; to: 1; value: player.sharpen; onMoved: (v) => player.sharpen = v }
+                    Param { label: tr("exposure"); from: -2; to: 2; value: player.exposure; neutral: 0; onMoved: (v) => player.exposure = v }
+                    Param { label: tr("contrast"); from: 0.6; to: 1.4; value: player.contrast; neutral: 1; onMoved: (v) => player.contrast = v }
+                    Param { label: tr("saturation"); from: 0; to: 2; value: player.saturation; neutral: 1; onMoved: (v) => player.saturation = v }
+                    Param { label: tr("texture"); from: -1; to: 1; value: player.texture; neutral: 0; onMoved: (v) => player.texture = Math.abs(v) < 0.03 ? 0 : v }
+                    Param { label: tr("clarity"); from: -1; to: 1; value: player.clarity; neutral: 0; onMoved: (v) => player.clarity = Math.abs(v) < 0.03 ? 0 : v }
+                    Param { label: tr("dehaze"); from: -1; to: 1; value: player.dehaze; neutral: 0; onMoved: (v) => player.dehaze = Math.abs(v) < 0.03 ? 0 : v }
+                    Btn { text: tr("reset"); onClicked: player.resetEnhance() }
+                }
+
+                Head { text: tr("profiles") }
+                Flow {
+                    width: parent.width; spacing: 4
+                    visible: player.profiles.length > 0
+                    Repeater {
+                        model: player.profiles
+                        delegate: Rectangle {
+                            required property string modelData
+                            required property int index
+                            readonly property bool active: player.activeProfile === modelData
+                            readonly property string bound: player.profileSignal(modelData)
+                            height: 24; radius: 4 * Theme.round; width: chipRow.implicitWidth + 14
+                            color: active ? Theme.accent : (chipMa.containsMouse ? Theme.surfaceHover : Theme.surface)
+                            Row {
+                                id: chipRow; anchors.centerIn: parent; spacing: 6
+                                Text { font.family: Theme.font; text: (index < 9 ? (index + 1) + "  " : "") + modelData + (bound !== "" ? "  ⚡" : "")
+                                    color: active ? Theme.accentInk : Theme.text; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                                Text { font.family: Theme.font; text: "×"; color: active ? Theme.accentInk : Theme.muted; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter
+                                    MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: player.deleteProfile(modelData) } }
+                            }
+                            MouseArea { id: chipMa; anchors.fill: parent; anchors.rightMargin: 16; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.loadProfile(modelData) }
                         }
-                        Label_ { text: tr("method") }
-                        Segmented {
-                            width: parent.width; enabled: player.enhance
-                            readonly property var values: [3, 0, 1, 4]   // NIS | SGSR | FSR 3.1 | FSR 4 (the numbers are the saved settings)
-                            model: ["NIS", "SGSR", "FSR 3.1", "FSR 4"]
-                            current: Math.max(0, values.indexOf(player.upscaler))
-                            onPicked: (i) => player.upscaler = values[i]
+                    }
+                }
+                Row {
+                    width: parent.width; spacing: 4
+                    Rectangle {
+                        width: parent.width - saveBtn.width - 4; height: 24; radius: 4 * Theme.round; color: Theme.surfaceDeep
+                        border.color: nameIn.activeFocus ? Theme.accent : Theme.border
+                        TextInput {
+                            id: nameIn; anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                            verticalAlignment: TextInput.AlignVCenter; color: Theme.text; font.family: Theme.font; font.pixelSize: 12
+                            maximumLength: 24; clip: true; selectByMouse: true
+                            Text { font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter; visible: !parent.text && !parent.activeFocus
+                                text: tr("profileName"); color: Theme.dim; font.pixelSize: 12 }
+                            onAccepted: saveBtn.save()
                         }
-                        Hint {
-                            // FSR 4 not installed (or not possible here) explains itself instead of a fallback warning
-                            readonly property bool fsr4Waiting: player.upscaler === 4 && player.fsr4State !== 3
-                            color: player.upscalerError !== "" && !fsr4Waiting ? Theme.warn : Theme.muted
-                            text: player.upscalerError !== "" && !fsr4Waiting ? tr("fsrFallback").replace("FSR 3.1", player.upscaler === 4 ? "FSR 4" : "FSR 3.1") + player.upscalerError
-                                  : (player.upscaler === 1 ? (player.scale <= 1.001 ? tr("fsrNativeAaHint") : tr("fsr31Hint"))
-                                     : player.upscaler === 3 ? tr("nisHint") + (player.scale <= 1.001 ? " " + tr("fsrNeedsScale") : "")
-                                     : player.upscaler === 4 ? (player.fsr4State === 3 ? tr("fsr4Hint") + (player.fsr4Path !== "" ? " (" + player.fsr4Path + ")" : "") : player.fsr4State === 0 ? tr("fsr4NoGpu")
-                                                                : player.fsr4State === 2 ? player.fsr4Text : player.fsr4State === 4 ? tr("fsr4NotYet")
-                                                                : tr("fsr4Download") + (player.fsr4Text !== "" ? "\n" + player.fsr4Text : ""))
-                                                             : tr("sgsrHint"))
+                    }
+                    Btn {
+                        id: saveBtn
+                        function save() { if (nameIn.text.trim() !== "") { player.saveProfile(nameIn.text, bindSig.checked); nameIn.text = "" } }
+                        text: tr("saveProfile"); primary: nameIn.text.trim() !== ""; onClicked: save()
+                    }
+                }
+                SwitchRow { id: bindSig; visible: player.signalKey !== ""; text: tr("bindSignal").replace("%1", player.signalKey)
+                    onToggled: (v) => checked = v }
+            }
+
+            // ======================================== Frame generation
+            Column {
+                visible: menu.tab === 1
+                width: parent.width; spacing: 4
+                readonly property string ls: player.lsfgState
+                readonly property bool lsUsable: ls === "active" || ls === "ready"
+                Radio { mode: 0; text: tr("fgOff") }
+                Radio { mode: 7; text: "VeyAmoox " + tr("vxFg") }
+                Radio { mode: 2; usable: parent.lsUsable; text: "Lossless Scaling 2×" }
+                Radio { mode: 3; usable: parent.lsUsable; text: "Lossless Scaling 3×" }
+                Item { width: 1; height: 4 }
+                SwitchRow { visible: player.frameGenMode === 0; text: "VRR"; checked: player.vrr; onToggled: (v) => player.vrr = v }
+                Column {
+                    visible: player.frameGenMode === 7
+                    width: parent.width; spacing: 6
+                    Head { text: tr("fgMult") }
+                    Segmented { width: parent.width; model: ["2×", "3×", "4×"]; current: player.fgMult - 2; onPicked: (i) => player.fgMult = i + 2 }
+                    Head { text: tr("fgNeural") }
+                    Segmented { width: parent.width; model: ["VeyAmoox", "+ MihawkGen", "MihawkGen"]; current: player.fgNeural; onPicked: (i) => player.fgNeural = i }
+                    SwitchRow { text: tr("hudLock"); checked: player.hudLock; onToggled: (v) => player.hudLock = v }
+                }
+                SwitchRow { visible: parent.lsUsable && (player.frameGenMode === 2 || player.frameGenMode === 3)
+                    text: tr("lsPerf"); checked: player.lsfgPerformance; onToggled: (v) => player.lsfgPerformance = v }
+                SwitchRow { visible: player.frameGenMode !== 0; text: tr("pacingRepair"); checked: player.pacingRepair; onToggled: (v) => player.pacingRepair = v }
+                Note { text: player.vrrRestartNeeded ? tr("vrrRestart") : "" }
+                Note { text: player.lsfgVrrWarning ? tr("lsVrrWarn").replace("%1", player.vrrScreens) : "" }
+                Note { text: player.fgOverRefresh }
+                Note { color: Theme.ok; text: player.fgPaused && player.frameGenMode === 7 ? tr("fgPaused") : "" }
+                // Lossless Scaling: whether it was found, what lsfg-vk says, and a restart (it is only picked up at start)
+                Rectangle {
+                    width: parent.width; height: lsCol.implicitHeight + 12; radius: 4 * Theme.round
+                    color: Theme.surfaceDeep; border.color: parent.lsUsable ? Theme.border : Theme.accentLine
+                    Column {
+                        id: lsCol
+                        readonly property string ls: parent.parent.ls
+                        x: 8; y: 6; width: parent.width - 16; spacing: 6
+                        Head { text: "Lossless Scaling"; topPadding: 0 }
+                        Note {
+                            color: lsCol.ls === "active" ? Theme.ok : lsCol.ls === "ready" && !player.restartNeeded ? Theme.label : Theme.warn
+                            text: lsCol.ls === "active" ? tr("lsActive").replace("%1", player.lsfgFolder)
+                                : lsCol.ls === "ready" ? (player.restartNeeded ? tr("lsRestart") : tr("lsReady").replace("%1", player.lsfgFolder))
+                                : lsCol.ls === "noInstall" ? tr("lsNoInstall") : lsCol.ls === "noDll" ? tr("lsNoDll") : lsCol.ls === "noLayer" ? tr("lsNoLayer")
+                                : lsCol.ls === "oldLayer" ? tr("lsOldLayer") : lsCol.ls === "noVulkanUi" ? tr("lsNoVulkan") : lsCol.ls === "crashed" ? tr("lsCrashed") : ""
                         }
-                        // FSR 4 is an add-on (AMD's MIT code, built separately): fetched on request
-                        Btn { visible: player.upscaler === 4 && player.fsr4State === 1; text: tr("fsr4Get"); primary: true; onClicked: player.installFsr4() }
-                    }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 10; opacity: player.enhance ? 1 : 0.45
-                        Label_ { text: tr("denoise") }
-                        Segmented { width: parent.width; model: tr("denoiseModes"); enabled: player.enhance; current: player.denoise; onPicked: (i) => player.denoise = i }
-                        Segmented { width: parent.width; model: tr("denoiseLevels"); enabled: player.enhance && player.denoise > 0
-                            current: player.denoiseStrength; onPicked: (i) => player.denoiseStrength = i }
-                        Hint { text: tr("denoiseHint" + player.denoise) }
-                    }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 10; opacity: player.enhance ? 1 : 0.45
-                        SwitchRow { text: tr("aa"); checked: player.fxaa; active: player.enhance; onToggled: (v) => player.fxaa = v }
-                        Segmented { width: parent.width; model: ["FXAA", "SMAA"]; enabled: player.enhance && player.fxaa
-                            current: player.smaa ? 1 : 0; onPicked: (i) => player.smaa = i === 1 }
-                        Segmented { width: parent.width; model: tr("aaq"); enabled: player.enhance && player.fxaa
-                            current: player.fxaaQuality; onPicked: (i) => player.fxaaQuality = i }
-                        Hint { text: player.smaa ? tr("smaaHint") : tr("fxaaHint") }
-                    }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 14; opacity: player.enhance ? 1 : 0.45
-                        Param { label: tr("sharpen"); from: 0; to: 1; value: player.sharpen; onMoved: (v) => player.sharpen = v }
-                        Param { label: tr("exposure"); from: -2; to: 2; value: player.exposure; neutral: 0; onMoved: (v) => player.exposure = v }
-                        Param { label: tr("contrast"); from: 0.6; to: 1.4; value: player.contrast; neutral: 1; onMoved: (v) => player.contrast = v }
-                        Param { label: tr("saturation"); from: 0; to: 2; value: player.saturation; neutral: 1; onMoved: (v) => player.saturation = v }
-                    }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 14; opacity: player.enhance ? 1 : 0.45
-                        Title { text: tr("detailTitle") }
-                        Hint { text: tr("detailHint") }
-                        Param { label: tr("texture"); from: -1; to: 1; value: player.texture; neutral: 0; onMoved: (v) => player.texture = Math.abs(v) < 0.03 ? 0 : v }
-                        Param { label: tr("clarity"); from: -1; to: 1; value: player.clarity; neutral: 0; onMoved: (v) => player.clarity = Math.abs(v) < 0.03 ? 0 : v }
-                        Param { label: tr("dehaze"); from: -1; to: 1; value: player.dehaze; neutral: 0; onMoved: (v) => player.dehaze = Math.abs(v) < 0.03 ? 0 : v }
-                    }
-                    Btn { width: parent.width; text: tr("reset"); onClicked: player.resetEnhance() }
-                    Sep {}
-                    // ---- profiles
-                    Column {
-                        width: parent.width; spacing: 8
-                        Title { text: tr("profiles") }
+                        Note { color: player.lsfgInstall === "error" ? Theme.warn : Theme.label; text: player.lsfgInstallText }
+                        Note { wrapMode: Text.WrapAnywhere; text: player.lsfgLog
+                            color: player.lsfgLog.indexOf("[ERROR]") >= 0 || player.lsfgLog.indexOf("[WARNING]") >= 0 ? Theme.warn : Theme.muted }
                         Flow {
-                            width: parent.width; spacing: 6
-                            visible: player.profiles.length > 0
-                            Repeater {
-                                model: player.profiles
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    required property int index
-                                    readonly property bool active: player.activeProfile === modelData
-                                    readonly property string bound: player.profileSignal(modelData)
-                                    height: 30; radius: 8 * Theme.round; width: chipRow.implicitWidth + 16
-                                    color: active ? Theme.accent : (chipMa.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                    Row {
-                                        id: chipRow; anchors.centerIn: parent; spacing: 6
-                                        Text { font.family: Theme.font; text: (index < 9 ? (index + 1) + "  " : "") + modelData + (bound !== "" ? "  ⚡" : ""); color: active ? Theme.accentInk : Theme.text; font.pixelSize: 15; anchors.verticalCenter: parent.verticalCenter }
-                                        Text { font.family: Theme.font; text: "×"; color: active ? Theme.accentInk : Theme.muted; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter
-                                            MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: player.deleteProfile(modelData) } }
-                                    }
-                                    MouseArea { id: chipMa; anchors.fill: parent; anchors.rightMargin: 18; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.loadProfile(modelData) }
-                                }
-                            }
-                        }
-                        Row {
-                            width: parent.width; spacing: 6
-                            Rectangle {
-                                width: parent.width - saveBtn.width - 6; height: 34; radius: 8 * Theme.round; color: Theme.surface
-                                border.color: nameIn.activeFocus ? Theme.accent : Theme.surfaceHover
-                                TextInput {
-                                    id: nameIn; anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                                    verticalAlignment: TextInput.AlignVCenter; color: Theme.text; font.pixelSize: 15; maximumLength: 24; clip: true; selectByMouse: true
-                                    Text { font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter; visible: !parent.text && !parent.activeFocus; text: tr("profileName"); color: Theme.dim; font.pixelSize: 15 }
-                                    onAccepted: saveBtn.save()
-                                }
-                            }
-                            Btn {
-                                id: saveBtn
-                                function save() { if (nameIn.text.trim() !== "") { player.saveProfile(nameIn.text, bindSig.checked); nameIn.text = "" } }
-                                text: tr("saveProfile"); primary: nameIn.text.trim() !== ""; onClicked: save()
-                            }
-                        }
-                        Row {
-                            id: bindSig
-                            property bool checked: false
-                            visible: player.signalKey !== ""
-                            spacing: 8
-                            Rectangle {
-                                width: 18; height: 18; radius: 4 * Theme.round; anchors.verticalCenter: parent.verticalCenter
-                                color: bindSig.checked ? Theme.accent : "transparent"; border.color: bindSig.checked ? Theme.accent : Theme.dim
-                                Text { font.family: Theme.font; anchors.centerIn: parent; text: "✓"; visible: bindSig.checked; color: Theme.accentInk; font.pixelSize: 14 }
-                            }
-                            Text { font.family: Theme.font; text: tr("bindSignal").replace("%1", player.signalKey); color: Theme.text; font.pixelSize: 15; width: pages.width - 30; wrapMode: Text.Wrap }
-                            TapHandler { onTapped: bindSig.checked = !bindSig.checked }
-                        }
-                        Hint { text: tr("profilesHint") }
-                    }
-                }
-
-                // ======================================== Frame generation
-                Column {
-                    visible: menu.tab === 1
-                    width: parent.width; spacing: 16
-                    FrameGenSection { width: parent.width; tr: menu.tr }
-                }
-
-                // ======================================== Display
-                Column {
-                    visible: menu.tab === 2
-                    width: parent.width; spacing: 16
-                    // AMD Anti-Lag / NVIDIA Reflex: a new capture picture waits less on its way to the screen
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("lowLatency") }
-                        SwitchRow {
-                            text: player.lowLatencyMethod !== "" ? player.lowLatencyMethod : tr("lowLatencyNone")
-                            active: player.lowLatencyMethod !== ""
-                            checked: player.lowLatency; onToggled: (v) => player.lowLatency = v
-                        }
-                        Hint { text: player.lowLatencyMethod !== "" ? tr("lowLatencyHint") : tr("lowLatencyNoneHint") }
-                    }
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: "HDR" }
-                        Label_ { text: tr("hdr") }
-                        Segmented {
-                            width: parent.width; model: ["600", "1000", "2000", "4000 nits"]
-                            readonly property var peaks: [600, 1000, 2000, 4000]
-                            current: Math.max(0, peaks.indexOf(player.hdrPeak)); onPicked: (i) => player.hdrPeak = peaks[i]
-                        }
-                        Hint { text: tr("hdrHint") }
-                        SwitchRow { text: tr("hdrOut"); checked: player.hdrOutput; onToggled: (v) => player.hdrOutput = v }
-                        Segmented { visible: player.hdrOutput; width: parent.width; model: ["HDR10", "scRGB"]; current: player.hdrMode; onPicked: (i) => player.hdrMode = i }
-                        Segmented {
-                            visible: player.hdrOutput; width: parent.width
-                            model: ["Auto", "400", "600", "1000", "1500 nits"]
-                            readonly property var peaks: [0, 400, 600, 1000, 1500]
-                            current: Math.max(0, peaks.indexOf(player.displayPeak)); onPicked: (i) => player.displayPeak = peaks[i]
-                        }
-                        Hint {
-                            visible: player.hdrOutput
-                            color: player.hdrOutputActive ? Theme.ok : Theme.warn
-                            text: player.hdrOutputRestart ? tr("hdrOutRestart") : player.hdrOutputActive ? tr("hdrOutOn") + (player.displayPeak === 0 ? " " + (player.displayPeakEdid > 0 ? tr("peakEdid").replace("%1", player.displayPeakEdid) : tr("peakNoEdid")) : "")
-                                  : player.hdrOutputNoVulkan ? tr("hdrOutSw") : player.hdrOutputXwayland ? tr("hdrOutX11") : tr("hdrOutNo")
-                        }
-                        SwitchRow { visible: player.gamescopeAvailable || player.inGamescope; text: tr("gamescope"); checked: player.gamescope; onToggled: (v) => player.gamescope = v }
-                        Hint { visible: player.gamescopeAvailable || player.inGamescope; color: player.inGamescope ? Theme.accent3 : Theme.muted
-                            text: player.inGamescope ? tr("gamescopeOn") : tr("gamescopeHint") }
-                        Btn { visible: player.hdrOutputRestart || player.gamescopeRestart; text: tr("restartNow"); primary: true; onClicked: player.restartApp() }
-                    }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 10
-                        SwitchRow { text: "Retro TV"; checked: player.retroTv; onToggled: (v) => player.retroTv = v }
-                        Hint { text: tr("retroHint") }
-                        // the look: the five most used CRT / LCD shaders of RetroArch's library
-                        Label_ { visible: player.retroTv; text: tr("retroLook") }
-                        Segmented {
-                            visible: player.retroTv; width: parent.width
-                            model: ["Geom", "Lottes", "Easymode", "zfast", "LCD"]
-                            current: player.retroLook; onPicked: (i) => player.retroLook = i
-                        }
-                        Hint { visible: player.retroTv; text: tr("retroLookHint" + player.retroLook) }
-                        Label_ { visible: player.retroTv; text: tr("retroLines") }
-                        Segmented {
-                            visible: player.retroTv; width: parent.width
-                            readonly property var values: [240, 480, 0]
-                            model: ["240", "480", tr("native")]
-                            current: Math.max(0, values.indexOf(player.retroLines)); onPicked: (i) => player.retroLines = values[i]
-                        }
-                    }
-                    Sep {}
-                    Column {
-                        width: parent.width; spacing: 10
-                        SwitchRow { text: tr("pixelPerfect"); checked: player.pixelPerfect; onToggled: (v) => player.pixelPerfect = v }
-                        Hint { text: tr("pixelHint") }
-                        Label_ { visible: player.pixelPerfect; text: tr("pixelGrid") + (player.pixelGrid === 1 && player.pixelGridSize !== "" ? "  ·  " + player.pixelGridSize : "") }
-                        Segmented { visible: player.pixelPerfect; width: parent.width; model: tr("pixelGridModes"); current: player.pixelGrid; onPicked: (i) => player.pixelGrid = i }
-                        Hint { visible: player.pixelPerfect; text: tr("pixelGridHint") }
-                    }
-                }
-
-                // ======================================== Sound
-                Column {
-                    id: soundPage
-                    visible: menu.tab === 3
-                    width: parent.width; spacing: 14
-                    property var sinks: []
-                    function refresh() { sinks = player.audioSinks() }
-                    Component.onCompleted: refresh()
-                    Connections { target: menu; function onOpenChanged() { if (menu.open) soundPage.refresh() } }
-                    Title { text: tr("audioOut") }
-                    Column {
-                        width: parent.width; spacing: 4
-                        Repeater {
-                            model: [{ name: "", desc: tr("audioOutDefault") }].concat(soundPage.sinks.slice(0, 8))
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool sel: player.audioOutput === modelData.name
-                                width: soundPage.width; height: 32; radius: 8 * Theme.round
-                                color: sinkMa.containsMouse ? Theme.surfaceHover : Theme.surface
-                                gradient: sel ? Theme.sunset : null
-                                Text { font.family: Theme.font; anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                                    text: modelData.desc; elide: Text.ElideRight; font.pixelSize: 15; color: parent.sel ? Theme.accentInk : Theme.text }
-                                MouseArea { id: sinkMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.audioOutput = modelData.name }
-                            }
-                        }
-                    }
-                    Item {
-                        width: parent.width; height: 22
-                        Text { font.family: Theme.font; text: tr("audioIn"); color: Theme.label; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
-                        Text { font.family: Theme.font; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 14; font.weight: Font.Medium
-                            color: player.audioActive ? Theme.ok : Theme.muted
-                            text: player.audioActive ? (player.muted ? tr("audioInMuted") : tr("audioInOn")) : tr("audioInNone") }
-                    }
-                    Rectangle {   // spectrum: 24 bands from 50 Hz to 16 kHz
-                        width: parent.width; height: 56; radius: 8 * Theme.round; color: Theme.surfaceDeep; border.color: Theme.border
-                        Row {
-                            id: specRow
-                            anchors { fill: parent; margins: 6 }
-                            spacing: 2
-                            readonly property int n: 24
-                            Repeater {
-                                model: specRow.n
-                                delegate: Item {
-                                    required property int index
-                                    width: (specRow.width - (specRow.n - 1) * specRow.spacing) / specRow.n; height: specRow.height
-                                    readonly property real level: player.audioBands.length > index ? player.audioBands[index] : 0
-                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; radius: 2 * Theme.round
-                                        height: Math.max(2, parent.height * parent.level); gradient: Theme.sunset; opacity: player.muted ? 0.45 : 1 }
-                                }
-                            }
-                        }
-                    }
-                    Hint { text: tr("audioInHint") }
-                    Sep {}
-                    Param { label: tr("audioDelay"); from: -300; to: 300; decimals: 0; neutral: 0; value: player.audioDelay; onMoved: (v) => player.audioDelay = Math.round(v / 10) * 10 }
-                    Hint { text: tr("audioDelayHint") }
-                    // measure it: an A/V sync test clip on the console / PC (a flash with a beep each second)
-                    Row {
-                        visible: player.live; spacing: 8
-                        Btn { text: player.avSyncState === 1 ? tr("avSyncBusy") : tr("avSyncMeasure"); enabled: player.avSyncState !== 1
-                              onClicked: player.avSyncMeasure() }
-                        Btn { visible: player.avSyncState === 2; text: tr("avSyncApply").arg(player.avSyncSuggest); onClicked: player.avSyncApply() }
-                    }
-                    Hint { visible: player.live
-                        text: player.avSyncState === 2 ? tr("avSyncResult").arg(player.avSyncOffset > 0 ? "+" + player.avSyncOffset : player.avSyncOffset)
-                            : player.avSyncState === 3 ? tr("avSyncNone") : tr("avSyncHint") }
-                    SwitchRow { text: tr("normalize"); checked: player.normalize; onToggled: (v) => player.normalize = v }
-                    SwitchRow { text: tr("surround"); checked: player.surround; onToggled: (v) => player.surround = v }
-                    Hint { text: tr("surroundHint") }
-                }
-
-                // ======================================== Record & stream
-                Column {
-                    visible: menu.tab === 4
-                    width: parent.width; spacing: 16
-                    RecordSection { width: parent.width; tr: menu.tr }
-                    Sep {}
-                    // frame generation's in-between frames in recordings and the replay
-                    SwitchRow { text: tr("recWithFg"); checked: player.recWithFg; onToggled: (v) => player.recWithFg = v }
-                    Hint { text: tr("recWithFgHint") }
-                    SwitchRow { text: tr("recDirect"); checked: player.recDirect; onToggled: (v) => player.recDirect = v }
-                    Hint { text: tr("recDirectHint") }
-                    Sep {}
-                    // the microphone: a commentary track in recordings, the replay and the live stream
-                    Column {
-                        id: micPage
-                        width: parent.width; spacing: 10
-                        property var sources: []
-                        Component.onCompleted: sources = player.audioSources()
-                        Connections { target: menu; function onOpenChanged() { if (menu.open) micPage.sources = player.audioSources() } }
-                        SwitchRow { text: tr("micTitle"); checked: player.micOn; onToggled: (v) => player.micOn = v }
-                        Hint { text: tr("micHint") }
-                        Column {
-                            visible: player.micOn
-                            width: parent.width; spacing: 10
-                            SwitchRow { text: tr("micDenoise"); checked: player.micDenoise; onToggled: (v) => player.micDenoise = v }
-                            Param { label: tr("micVolume"); from: 0; to: 2; value: player.micGain; neutral: 1; onMoved: (v) => player.micGain = v }
-                            Rectangle {   // the level now
-                                width: parent.width; height: 8; radius: 4; color: Theme.surfaceDeep; border.color: Theme.border
-                                Rectangle { height: parent.height; radius: 4; width: parent.width * Math.min(1, player.micLevel)
-                                    color: player.micLevel > 0.95 ? "#e04848" : Theme.ok }
-                            }
-                            Text { font.family: Theme.font; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 14
-                                color: player.micStatus === "on" ? Theme.ok : player.micStatus === "waiting" ? Theme.muted : "#ff8a8a"
-                                text: player.micStatus === "on" ? tr("micStateOn") : player.micStatus === "waiting" ? tr("micStateWaiting")
-                                      : tr("micStateError") + " " + player.micStatus }
-                            Label_ { text: tr("micInput") }
-                            Column {
-                                width: parent.width; spacing: 4
-                                Repeater {
-                                    model: [{ name: "", desc: tr("micDefault") }].concat(micPage.sources.slice(0, 8))
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        readonly property bool sel: player.micDevice === modelData.name
-                                        width: micPage.width; height: 32; radius: 8 * Theme.round
-                                        color: srcMa.containsMouse ? Theme.surfaceHover : Theme.surface
-                                        gradient: sel ? Theme.sunset : null
-                                        Text { font.family: Theme.font; anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                                            text: modelData.desc; elide: Text.ElideRight; font.pixelSize: 15; color: parent.sel ? Theme.accentInk : Theme.text }
-                                        MouseArea { id: srcMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.micDevice = modelData.name }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Sep {}
-                    // a webcam in a corner of recordings, the replay and the stream
-                    Column {
-                        id: camPage
-                        width: parent.width; spacing: 10
-                        property var cams: []
-                        Component.onCompleted: cams = player.cameras()
-                        Connections { target: menu; function onOpenChanged() { if (menu.open) camPage.cams = player.cameras() } }
-                        Title { text: tr("camTitle") }
-                        Hint { text: tr("camHint") }
-                        Column {
                             width: parent.width; spacing: 4
-                            Repeater {
-                                model: [{ path: "", name: tr("camNone") }].concat(camPage.cams.slice(0, 6))
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool sel: player.camDevice === modelData.path
-                                    width: camPage.width; height: 32; radius: 8 * Theme.round
-                                    color: camMa.containsMouse ? Theme.surfaceHover : Theme.surface
-                                    gradient: sel ? Theme.sunset : null
-                                    Text { font.family: Theme.font; anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                                        text: modelData.name; elide: Text.ElideRight; font.pixelSize: 15; color: parent.sel ? Theme.accentInk : Theme.text }
-                                    MouseArea { id: camMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.camDevice = modelData.path }
-                                }
-                            }
+                            Btn { text: tr("restartNow"); primary: player.restartNeeded || player.lsfgInstall === "done" || player.vrrRestartNeeded; onClicked: player.restartApp() }
+                            Btn { visible: lsCol.ls !== "active" && lsCol.ls !== "crashed"; text: tr("checkAgain"); onClicked: player.refreshLsfg() }
+                            Btn { visible: (lsCol.ls === "oldLayer" || lsCol.ls === "noLayer") && player.lsfgInstall !== "busy" && player.lsfgInstall !== "done"
+                                  text: tr("installLsfg2"); onClicked: player.installLsfg() }
+                            Btn { visible: lsCol.ls === "crashed"; text: tr("tryAgain"); onClicked: player.retryLsfg() }
+                            Btn { visible: lsCol.ls === "noInstall" || lsCol.ls === "noDll"; text: tr("chooseFolder"); onClicked: player.chooseLsfgFolder() }
                         }
-                        Label_ { visible: player.camDevice !== ""; text: tr("camCorner") }
-                        Segmented { visible: player.camDevice !== ""; width: parent.width; model: tr("camCorners"); current: player.camCorner; onPicked: (i) => player.camCorner = i }
-                        Label_ { visible: player.camDevice !== ""; text: tr("camSize") }
-                        Segmented { visible: player.camDevice !== ""; width: parent.width; model: tr("camSizes")
-                            readonly property var pct: [15, 22, 30]
-                            current: Math.max(0, pct.indexOf(player.camSize)); onPicked: (i) => player.camSize = pct[i] }
                     }
-                    Sep {}
-                    // comparison clips and markers
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("compareTitle") }
-                        Hint { text: tr("compareHint") }
-                        Segmented { width: parent.width; model: tr("compareLayouts"); current: player.compareLayout - 1; onPicked: (i) => player.compareLayout = i + 1 }
-                        Label_ { text: tr("compareLength") }
-                        Segmented { width: parent.width; model: ["10 s", "15 s", "30 s", "60 s"]
-                            readonly property var secs: [10, 15, 30, 60]
-                            current: Math.max(0, secs.indexOf(player.compareSeconds)); onPicked: (i) => player.compareSeconds = secs[i] }
-                        Btn { text: player.comparing ? tr("compareStop") : tr("compareStart"); primary: !player.comparing; danger: player.comparing; onClicked: player.toggleCompare() }
-                        Label_ { text: tr("markerTitle") }
-                        Hint { text: tr("markerHint") }
-                        Btn { text: tr("markerAdd") + (player.recording && player.markers > 0 ? "  ·  " + player.markers : ""); onClicked: player.addMarker() }
-                    }
-                    Sep {}
-                    ObsSection { width: parent.width; tr: menu.tr }
                 }
+            }
 
-                // ======================================== System
-                Column {
-                    id: sysPage
-                    visible: menu.tab === 5
-                    width: parent.width; spacing: 16
-                    property var checks: []
-                    // Quit VeyAmux (also here, for the controller)
-                    Btn { text: tr("quitApp"); onClicked: menu.quitRequested() }
-                    // ---- check my setup
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("checkTitle") }
-                        Hint { text: tr("checkHint") }
-                        Btn { text: tr("checkRun"); primary: true; onClicked: sysPage.checks = player.setupCheck() }
+            // ======================================== Display
+            Column {
+                visible: menu.tab === 2
+                width: parent.width; spacing: 6
+                Head { text: "Latency"; topPadding: 0 }
+                SwitchRow { text: player.lowLatencyMethod !== "" ? player.lowLatencyMethod : tr("lowLatencyNone")
+                    active: player.lowLatencyMethod !== ""; checked: player.lowLatency; onToggled: (v) => player.lowLatency = v }
+                Head { text: "HDR" }
+                Label_ { text: tr("hdr"); color: Theme.muted; font.pixelSize: 12 }
+                Segmented { width: parent.width; model: ["600", "1000", "2000", "4000"]
+                    readonly property var peaks: [600, 1000, 2000, 4000]
+                    current: Math.max(0, peaks.indexOf(player.hdrPeak)); onPicked: (i) => player.hdrPeak = peaks[i] }
+                SwitchRow { text: tr("hdrOut"); checked: player.hdrOutput; onToggled: (v) => player.hdrOutput = v }
+                Segmented { visible: player.hdrOutput; width: parent.width; model: ["HDR10", "scRGB"]; current: player.hdrMode; onPicked: (i) => player.hdrMode = i }
+                Segmented { visible: player.hdrOutput; width: parent.width; model: ["Auto", "400", "600", "1000", "1500"]
+                    readonly property var peaks: [0, 400, 600, 1000, 1500]
+                    current: Math.max(0, peaks.indexOf(player.displayPeak)); onPicked: (i) => player.displayPeak = peaks[i] }
+                Note { visible: player.hdrOutput && text !== ""; color: player.hdrOutputActive && !player.hdrOutputRestart ? Theme.ok : Theme.warn
+                    text: player.hdrOutputRestart ? tr("hdrOutRestart") : player.hdrOutputActive ? "" : player.hdrOutputNoVulkan ? tr("hdrOutSw")
+                          : player.hdrOutputXwayland ? tr("hdrOutX11") : tr("hdrOutNo") }
+                Btn { visible: player.hdrOutputRestart; text: tr("restartNow"); primary: true; onClicked: player.restartApp() }
+                Head { text: "Scaling" }
+                SwitchRow { text: "Retro TV"; checked: player.retroTv; onToggled: (v) => player.retroTv = v }
+                Segmented { visible: player.retroTv; width: parent.width; model: ["Geom", "Lottes", "Easy", "zfast", "LCD"]
+                    current: player.retroLook; onPicked: (i) => player.retroLook = i }
+                Segmented { visible: player.retroTv; width: parent.width
+                    readonly property var values: [240, 480, 0]
+                    model: ["240", "480", tr("native")]
+                    current: Math.max(0, values.indexOf(player.retroLines)); onPicked: (i) => player.retroLines = values[i] }
+                SwitchRow { text: tr("pixelPerfect"); checked: player.pixelPerfect; onToggled: (v) => player.pixelPerfect = v }
+                Segmented { visible: player.pixelPerfect; width: parent.width; model: tr("pixelGridModes"); current: player.pixelGrid; onPicked: (i) => player.pixelGrid = i }
+                Head { text: "Controls" }
+                SwitchRow { text: "Space pauses"; key: "Space"; checked: player.spacePause; onToggled: (v) => player.spacePause = v }
+                SwitchRow { text: "Right click pauses"; checked: player.rightPause; onToggled: (v) => player.rightPause = v }
+                SwitchRow { text: "Dim the picture when paused"; checked: player.pauseDim; onToggled: (v) => player.pauseDim = v }
+                SwitchRow { text: "Pause sign"; checked: player.pauseSign; onToggled: (v) => player.pauseSign = v }
+                Label_ { text: "Moving the mouse shows the bar"; font.pixelSize: 12; color: Theme.muted }
+                Segmented { width: parent.width; model: ["Never", "Big move", "Any move"]; current: player.mouseWake; onPicked: (i) => player.mouseWake = i }
+            }
+
+            // ======================================== Sound
+            Column {
+                id: soundPage
+                visible: menu.tab === 3
+                width: parent.width; spacing: 6
+                property var sinks: []
+                function refresh() { sinks = player.audioSinks() }
+                Component.onCompleted: refresh()
+                Connections { target: menu; function onOpenChanged() { if (menu.open) soundPage.refresh() } }
+                Head { text: tr("audioOut") }
+                PickList { items: [{ name: "", desc: tr("audioOutDefault") }].concat(soundPage.sinks.slice(0, 8))
+                    current: player.audioOutput; onPicked: (n) => player.audioOutput = n }
+                Rectangle {   // the source's sound: 24 bands
+                    width: parent.width; height: 24; radius: 3 * Theme.round; color: Theme.surfaceDeep
+                    Row {
+                        id: specRow
+                        anchors { fill: parent; margins: 3 }
+                        spacing: 1
+                        readonly property int n: 24
                         Repeater {
-                            model: sysPage.checks
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: sysPage.width; height: chkCol.implicitHeight + 20; radius: 10 * Theme.round
-                                color: Theme.surfaceDeep
-                                border.color: modelData.kind === "warn" ? Theme.warn : modelData.kind === "ok" ? Theme.okLine : Theme.border
-                                Column {
-                                    id: chkCol
-                                    x: 12; y: 10; width: parent.width - 24; spacing: 6
-                                    Text { font.family: Theme.font; width: parent.width; wrapMode: Text.Wrap; text: modelData.title; font.pixelSize: 16; font.weight: Font.DemiBold
-                                        color: modelData.kind === "warn" ? Theme.warn : modelData.kind === "ok" ? Theme.ok : Theme.text }
-                                    Text { font.family: Theme.font; width: parent.width; wrapMode: Text.Wrap; text: modelData.detail; font.pixelSize: 14; color: Theme.label; lineHeight: 1.15 }
-                                    Btn { visible: modelData.fix !== ""; text: modelData.fix
-                                        onClicked: { player.applySetupFix(modelData.id); Qt.callLater(function () { sysPage.checks = player.setupCheck() }) } }
-                                }
-                            }
-                        }
-                    }
-                    Sep {}
-                    // ---- updates
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("updTitle") }
-                        Text { font.family: Theme.font; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 15
-                            color: player.updateState === "error" ? Theme.warn : player.updateState === "available" || player.updateState === "ready" ? Theme.ok : Theme.text
-                            text: tr("updVersion").replace("%1", player.appVersion) + (player.updateText !== "" ? "\n" + player.updateText : "") }
-                        Flow {
-                            width: parent.width; spacing: 8
-                            Btn { visible: player.updateState !== "available" && player.updateState !== "ready" && player.updateState !== "downloading"
-                                text: tr("updCheck"); onClicked: player.checkForUpdate(true) }
-                            Btn { visible: player.updateState === "available"; primary: true
-                                text: player.updateSelf ? tr("updInstall").replace("%1", player.updateVersion) : tr("updPage"); onClicked: player.installUpdate() }
-                            Btn { visible: player.updateState === "ready"; primary: true; text: tr("updRestart"); onClicked: player.restartApp() }
-                            Btn { visible: player.updateState === "available" || player.updateState === "ready"; text: tr("updNotes"); onClicked: player.openReleasePage() }
-                        }
-                        Hint { visible: !player.updateSelf; text: tr("updNotSelf") }
-                        SwitchRow { text: tr("updAuto"); checked: player.autoUpdateCheck; onToggled: (v) => player.autoUpdateCheck = v }
-                        Hint { text: tr("updAutoHint") }
-                    }
-                    Sep {}
-                    // ---- performance report
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("perfTitle") }
-                        Hint { text: tr("perfHint") }
-                        Btn { text: tr("perfCopy"); onClicked: player.copyPerfReport() }
-                        Text { font.family: Theme.font; width: parent.width; text: tr("gpu") + ": " + (player.gpuName !== "" ? player.gpuName : tr("cpuOnly")); color: Theme.muted; font.pixelSize: 14; wrapMode: Text.Wrap }
-                        Text { font.family: Theme.font; width: parent.width; text: player.perf; color: Theme.label; font.pixelSize: 15; wrapMode: Text.Wrap }
-                    }
-                    Sep {}
-                    // ---- Steam, start on plug-in, controller
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: "Steam" }
-                        Hint { text: tr("steamHint") }
-                        Btn { text: tr("steamAdd"); onClicked: player.addToSteam() }
-                        // the desktop's application menu (KDE, GNOME, the Steam Deck's desktop mode)
-                        Btn { text: player.inAppMenu ? tr("appMenuRemove") : tr("appMenuAdd")
-                            onClicked: player.inAppMenu ? player.removeFromAppMenu() : player.addToAppMenu() }
-                        Hint { text: tr("appMenuHint") }
-                        SwitchRow { text: tr("autostart"); checked: player.autostart; onToggled: (v) => player.autostart = v }
-                        Hint { text: tr("autostartHint") }
-                        Item {
-                            width: parent.width; height: 26
-                            Text { font.family: Theme.font; text: tr("controller"); color: Theme.label; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
-                            Text { font.family: Theme.font; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: parent.width * 0.62; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                                font.pixelSize: 14; color: gamepad.controllers.length > 0 ? Theme.ok : Theme.muted
-                                text: gamepad.controllers.length > 0 ? "● " + tr("padOn").replace("%1", gamepad.controllers.join(", ")) : tr("padNone") }
-                        }
-                        Hint { text: tr("padHint") }
-                        // the page VeyAmux opens on (from Steam's Game Mode: straight to the games or films)
-                        Title { text: tr("startPageTitle") }
-                        Segmented { width: parent.width; model: tr("startPages"); current: ["", "games", "media"].indexOf(player.startPage)
-                            onPicked: (i) => player.startPage = ["", "games", "media"][i] }
-                        // the start screen's parts: each can be turned off (no capture card, no interest in films, ...)
-                        Title { text: tr("startParts") }
-                        Repeater {
-                            model: [["capture", "startCapture"], ["remote", "startRemote"], ["games", "startGames"], ["media", "startMedia"], ["demo", "demoTitle"]]
-                            delegate: SwitchRow { required property var modelData; text: tr(modelData[1]); checked: player.startHidden.indexOf(modelData[0]) < 0
-                                onToggled: (v) => player.setStartShown(modelData[0], v) }
-                        }
-                        Hint { text: tr("startPartsHint") }
-                        // the start music (on the start screen and the pages, while nothing plays)
-                        SwitchRow { text: tr("musicSetting"); checked: player.musicOn; onToggled: (v) => player.musicOn = v }
-                        SwitchRow { text: tr("animBgSetting"); checked: player.animatedBackground; onToggled: (v) => player.animatedBackground = v }
-                        Hint { text: tr("musicHint") }
-                        // a click or tap on the picture, and the touchscreen
-                        Title { text: tr("clickTitle") }
-                        Segmented { width: parent.width; model: tr("clickModes"); current: player.clickAction; onPicked: (i) => player.clickAction = i }
-                        Hint { text: tr("clickHint") }
-                        SwitchRow { text: tr("touchOn"); checked: player.touchEnabled; onToggled: (v) => player.touchEnabled = v }
-                        Hint { text: tr("touchHint") }
-                    }
-                    Sep {}
-                    // ---- look and language
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("startLook") }
-                        Flow {
-                            width: parent.width; spacing: 8
-                            Repeater {
-                                model: Theme.names
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    readonly property var pal: Theme.palettes[modelData]
-                                    readonly property bool sel: Theme.name === modelData
-                                    width: 140; height: 44; radius: 12 * Theme.round; color: pal.surface
-                                    border.width: sel ? 2 : 1; border.color: sel ? pal.accent : Theme.border
-                                    Row { anchors.centerIn: parent; spacing: 8
-                                        Image { source: "icons/logo-" + modelData + ".svg"; sourceSize: Qt.size(26, 26); width: 26; height: 26; anchors.verticalCenter: parent.verticalCenter }
-                                        Text { font.family: Theme.font; text: pal.title; color: pal.text; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter } }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: player.theme = modelData }
-                                }
-                            }
-                        }
-                        Flow {
-                            width: parent.width; spacing: 6
-                            Repeater {
-                                model: ["auto"].concat(S.languages)
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    readonly property bool sel: player.languageChoice === modelData
-                                    width: lgText.implicitWidth + 22; height: 30; radius: 15 * Theme.round
-                                    color: sel ? Theme.accent : (lgMa.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                    gradient: sel ? Theme.sunset : null
-                                    Text { id: lgText; font.family: Theme.font; anchors.centerIn: parent; font.pixelSize: 13
-                                        text: modelData === "auto" ? tr("langAuto") : S.names[modelData]
-                                        color: parent.sel ? Theme.accentInk : Theme.text }
-                                    MouseArea { id: lgMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.languageChoice = modelData }
-                                }
+                            model: specRow.n
+                            delegate: Item {
+                                required property int index
+                                width: (specRow.width - (specRow.n - 1) * specRow.spacing) / specRow.n; height: specRow.height
+                                readonly property real level: player.audioBands.length > index ? player.audioBands[index] : 0
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Math.max(1, parent.height * parent.level)
+                                    color: Theme.accent; opacity: player.muted ? 0.45 : 1 }
                             }
                         }
                     }
                 }
+                Param { label: "Audio delay"; from: -300; to: 300; decimals: 0; neutral: 0; value: player.audioDelay; suffix: " ms"
+                    onMoved: (v) => player.audioDelay = Math.round(v / 10) * 10 }
+                Row {
+                    visible: player.live; spacing: 4
+                    Btn { text: player.avSyncState === 1 ? tr("avSyncBusy") : tr("avSyncMeasure"); onClicked: if (player.avSyncState !== 1) player.avSyncMeasure() }
+                    Btn { visible: player.avSyncState === 2; primary: true; text: tr("avSyncApply").arg(player.avSyncSuggest); onClicked: player.avSyncApply() }
+                }
+                Note { visible: player.live && text !== ""; color: player.avSyncState === 2 ? Theme.label : Theme.warn
+                    text: player.avSyncState === 2 ? tr("avSyncResult").arg(player.avSyncOffset > 0 ? "+" + player.avSyncOffset : player.avSyncOffset)
+                        : player.avSyncState === 3 ? tr("avSyncNone") : "" }
+                SwitchRow { text: tr("normalize"); checked: player.normalize; onToggled: (v) => player.normalize = v }
+            }
 
-                // ======================================== Debug (VeyAmux Debug only)
+            // ======================================== Record
+            Column {
+                id: recPage
+                visible: menu.tab === 4
+                width: parent.width; spacing: 6
+                readonly property var lengths: [30, 60, 120]
+                readonly property var heights: [720, 1080, 1440, 0]
+                property var sources: []
+                Component.onCompleted: sources = player.audioSources()
+                Connections { target: menu; function onOpenChanged() { if (menu.open) recPage.sources = player.audioSources() } }
+                Flow {
+                    width: parent.width; spacing: 4
+                    Btn { text: player.recording ? tr("recStop") : tr("recStart"); danger: player.recording; primary: !player.recording; onClicked: player.toggleRecording() }
+                    Btn { visible: player.replay; text: tr("recSave"); onClicked: player.saveReplay() }
+                    Btn { text: tr("recShot"); onClicked: player.screenshot() }
+                    Btn { text: tr("recFolder"); onClicked: player.openRecordingsFolder() }
+                }
+                Label_ { visible: player.recInfo !== ""; text: player.recInfo; color: player.recording ? Theme.live : Theme.muted; font.pixelSize: 12 }
+                Head { text: tr("recRes") }
+                Segmented { width: parent.width; model: ["720p", "1080p", "1440p", tr("native")]
+                    current: Math.max(0, recPage.heights.indexOf(player.recHeight)); onPicked: (i) => player.recHeight = recPage.heights[i] }
+                Head { text: "Format" }
+                Segmented { width: parent.width; readonly property var values: [1, 0, 2]   // the saved setting: 0 H.265, 1 H.264, 2 AV1
+                    model: ["H.264", "H.265", "AV1"]; current: Math.max(0, values.indexOf(player.recCodec)); onPicked: (i) => player.recCodec = values[i] }
+                Segmented { width: parent.width; model: ["MP4", "MKV"]; current: player.recMkv ? 1 : 0; onPicked: (i) => player.recMkv = i === 1 }
+                Head { text: "Quality" }
+                Segmented { width: parent.width; model: ["Low", "Medium", "High"]; current: player.recQuality; onPicked: (i) => player.recQuality = i }
+                Head { text: "Save to" }
+                Repeater {
+                    model: [{ label: "Recordings", path: player.recFolderPath, pics: false }, { label: "Screenshots", path: player.shotFolderPath, pics: true }]
+                    delegate: Item {
+                        required property var modelData
+                        width: recPage.width; height: 24
+                        Text { id: flLabel; font.family: Theme.font; text: modelData.label; color: Theme.label; font.pixelSize: menu.fs; width: 84
+                            anchors.verticalCenter: parent.verticalCenter }
+                        Text { anchors { left: flLabel.right; right: flBtn.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            font.family: Theme.font; text: modelData.path; color: Theme.muted; font.pixelSize: 12; elide: Text.ElideLeft }
+                        Btn { id: flBtn; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Change…"
+                            onClicked: player.chooseRecFolder(modelData.pics) }
+                    }
+                }
+                Sep {}
+                SwitchRow { text: tr("recWithFg"); checked: player.recWithFg; onToggled: (v) => player.recWithFg = v }
+                SwitchRow { text: tr("recDirect"); checked: player.recDirect; onToggled: (v) => player.recDirect = v }
+                Sep {}
+                SwitchRow { text: "Instant replay"; checked: player.replay; onToggled: (v) => player.replay = v }
+                Segmented { visible: player.replay; width: parent.width; model: ["30 s", "60 s", "120 s"]
+                    current: Math.max(0, recPage.lengths.indexOf(player.replaySeconds)); onPicked: (i) => player.replaySeconds = recPage.lengths[i] }
+                Sep {}
+                SwitchRow { text: tr("micTitle"); checked: player.micOn; onToggled: (v) => player.micOn = v }
                 Column {
-                    id: dbgPage
-                    visible: player.debugBuild && menu.tab === 6
-                    width: parent.width; spacing: 16
-                    property var switches: player.debugBuild ? player.debugSwitches() : []
-                    Column {
-                        width: parent.width; spacing: 8
-                        Title { text: tr("dbgTitle") }
-                        Hint { text: player.buildInfo + "\n" + tr("dbgHint") }
+                    visible: player.micOn
+                    width: parent.width; spacing: 6
+                    SwitchRow { text: tr("micDenoise"); checked: player.micDenoise; onToggled: (v) => player.micDenoise = v }
+                    Param { label: tr("micVolume"); from: 0; to: 2; value: player.micGain; neutral: 1; onMoved: (v) => player.micGain = v }
+                    Rectangle {   // the level now
+                        width: parent.width; height: 4; radius: 2; color: Theme.surfaceDeep
+                        Rectangle { height: parent.height; radius: 2; width: parent.width * Math.min(1, player.micLevel)
+                            color: player.micLevel > 0.95 ? Theme.live : Theme.ok }
                     }
-                    Sep {}
-                    // ---- the full report
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("dbgReport") }
-                        Hint { text: tr("dbgReportHint") }
-                        Rectangle {
-                            width: parent.width; height: 96; radius: 8 * Theme.round; color: Theme.surface
-                            border.color: noteIn.activeFocus ? Theme.accent : Theme.surfaceHover
-                            Flickable {
-                                id: noteFlick
-                                anchors { fill: parent; margins: 10 }
-                                contentHeight: noteIn.implicitHeight; clip: true
-                                TextEdit {
-                                    id: noteIn; width: noteFlick.width; wrapMode: TextEdit.Wrap; selectByMouse: true
-                                    color: Theme.text; font.family: Theme.font; font.pixelSize: 15
-                                    Text { font.family: Theme.font; visible: !parent.text && !parent.activeFocus; text: tr("dbgNote"); color: Theme.dim; font.pixelSize: 15; width: parent.width; wrapMode: Text.Wrap }
-                                }
-                            }
+                    Note { text: player.micStatus !== "on" && player.micStatus !== "waiting" ? tr("micStateError") + " " + player.micStatus : "" }
+                    PickList { items: [{ name: "", desc: tr("micDefault") }].concat(recPage.sources.slice(0, 8))
+                        current: player.micDevice; onPicked: (n) => player.micDevice = n }
+                }
+                Sep {}
+                SwitchRow { text: tr("obs"); checked: player.obsEnabled; onToggled: (v) => player.obsEnabled = v }
+                Column {
+                    visible: player.obsEnabled
+                    width: parent.width; spacing: 6
+                    Label_ { text: player.obsError !== "" ? player.obsError : player.obsViewers > 0 ? tr("obsLive").replace("%1", player.obsViewers) : player.obsUrl
+                        color: player.obsError !== "" ? Theme.warn : player.obsViewers > 0 ? Theme.ok : Theme.muted; font.pixelSize: 12 }
+                    Segmented { width: parent.width; model: ["720p", "1080p", "1440p", tr("native")]
+                        current: Math.max(0, recPage.heights.indexOf(player.obsHeight)); onPicked: (i) => player.obsHeight = recPage.heights[i] }
+                    Row { spacing: 4
+                        Btn { text: tr("obsCopy"); onClicked: player.copyObsUrl() }
+                        Btn { text: tr("obsSave"); onClicked: player.saveObsFile() } }
+                }
+            }
+
+            // ======================================== Debug
+            Column {
+                id: dbgPage
+                visible: menu.tab === 5
+                width: parent.width; spacing: 6
+                property var checks: []
+                property var switches: []
+                Component.onCompleted: switches = player.debugSwitches()
+                Label_ { text: player.buildInfo; color: Theme.muted; font.pixelSize: 12 }
+                Label_ { visible: player.hasMedia; text: player.gpuName !== "" ? player.gpuName : tr("cpuOnly"); color: Theme.muted; font.pixelSize: 12 }
+                Label_ { visible: player.hasMedia && player.perf !== ""; text: player.perf; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                SwitchRow { text: "Frame-time overlay"; key: "F3"; checked: player.overlay; onToggled: (v) => player.overlay = v }
+
+                Head { text: "Check my setup" }
+                Row { spacing: 4
+                    Btn { text: "Check now"; primary: true; onClicked: dbgPage.checks = player.setupCheck() }
+                    Btn { text: "Copy performance report"; onClicked: { player.copyPerfReport() } } }
+                Repeater {
+                    model: dbgPage.checks
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: dbgPage.width; height: ckCol.implicitHeight + 10; radius: 4 * Theme.round; color: Theme.surfaceDeep
+                        border.color: modelData.kind === "warn" ? Theme.accentLine : Theme.border
+                        Column {
+                            id: ckCol
+                            x: 8; y: 5; width: parent.width - 16; spacing: 3
+                            Text { width: parent.width; font.family: Theme.font; font.pixelSize: menu.fs; wrapMode: Text.Wrap; text: modelData.title
+                                color: modelData.kind === "warn" ? Theme.warn : modelData.kind === "ok" ? Theme.ok : Theme.heading }
+                            Text { width: parent.width; font.family: Theme.font; font.pixelSize: 12; wrapMode: Text.Wrap; color: Theme.muted; text: modelData.detail }
+                            Btn { visible: modelData.fix !== ""; text: modelData.fix
+                                onClicked: { player.applySetupFix(modelData.id); dbgPage.checks = player.setupCheck() } }
                         }
-                        Flow {
-                            width: parent.width; spacing: 6
-                            Btn { text: tr("dbgSave"); primary: true; onClicked: player.saveReport(noteIn.text) }
-                            Btn { text: tr("dbgGitHub"); onClicked: player.reportOnGitHub(noteIn.text) }
-                            Btn { text: tr("dbgFolder"); onClicked: player.openReportFolder() }
-                            Btn { visible: player.lastReport !== ""; text: tr("dbgCopyPath"); onClicked: player.copyReportPath() }
-                        }
-                        Hint { visible: player.lastReport !== ""; text: tr("dbgSaved").replace("%1", player.lastReport) }
                     }
-                    Sep {}
-                    // ---- the benchmark
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("dbgBench") }
-                        Hint { text: tr("dbgBenchHint") }
-                        Flow {
-                            width: parent.width; spacing: 6
-                            // the menu closes: it would be measured too (and the demo waits while it is open)
-                            Btn { visible: !player.benchRunning; text: tr("dbgBenchStart"); primary: player.hasMedia
-                                onClicked: { player.startBenchmark(); if (player.benchRunning) menu.closeRequested() } }
-                            Btn { visible: player.benchRunning; text: tr("dbgBenchStop"); danger: true; onClicked: player.stopBenchmark() }
-                            Btn { visible: !player.hasMedia && player.demoAvailable; text: tr("dbgBenchDemo"); onClicked: player.openDemo(60, 1080) }
-                        }
-                        Rectangle {
-                            visible: player.benchRunning
-                            width: parent.width; height: 8; radius: 4; color: Theme.surface
-                            Rectangle { width: parent.width * player.benchProgress; height: parent.height; radius: 4; gradient: Theme.sunset }
-                        }
-                        Hint { visible: player.benchText !== ""; text: player.benchText; color: Theme.label }
+                }
+
+                Head { text: "At the next start" }
+                Repeater {
+                    model: dbgPage.switches
+                    delegate: SwitchRow {
+                        required property var modelData
+                        text: modelData.title; checked: modelData.on
+                        onToggled: (v) => { player.setDebugSwitch(modelData.env, v); dbgPage.switches = player.debugSwitches() }
                     }
-                    Sep {}
-                    // ---- hardware counters (VK_KHR_performance_query)
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("dbgCounters") }
-                        SwitchRow { text: tr("dbgCountersOn"); active: player.gpuCountersAvailable; checked: player.gpuCounters
-                            onToggled: (v) => { player.gpuCounters = v; cntText.text = player.gpuCounterText() } }
-                        Hint { text: player.gpuCountersAvailable ? tr("dbgCountersHint") : tr("dbgCountersNone") }
-                        Text { id: cntText; visible: player.gpuCounters && text !== ""; width: parent.width; wrapMode: Text.Wrap
-                            font.family: "monospace"; font.pixelSize: 13; color: Theme.label }
-                        Btn { visible: player.gpuCounters; text: tr("dbgCountersRead"); onClicked: cntText.text = player.gpuCounterText() }
-                    }
-                    Sep {}
-                    // ---- switches (environment variables at the next start)
-                    Column {
-                        width: parent.width; spacing: 10
-                        Title { text: tr("dbgSwitches") }
-                        Hint { text: tr("dbgSwitchesHint") }
-                        Repeater {
-                            model: dbgPage.switches
-                            delegate: Column {
-                                required property var modelData
-                                width: dbgPage.width; spacing: 2
-                                SwitchRow { text: modelData.title; checked: modelData.on
-                                    onToggled: (v) => { player.setDebugSwitch(modelData.env, v); dbgPage.switches = player.debugSwitches() } }
-                                Hint { text: modelData.detail; font.pixelSize: 13 }
-                            }
-                        }
-                        Btn { visible: player.debugRestartNeeded; text: tr("dbgRestart"); primary: true; onClicked: player.restartApp() }
+                }
+                Btn { visible: player.debugRestartNeeded; text: tr("restartNow"); primary: true; onClicked: player.restartApp() }
+
+                Head { text: "Keys" }
+                Repeater {
+                    model: [[[player.spacePause ? "Space" : "", player.rightPause ? "right click" : ""].filter(k => k !== "").join(" / ") || "—", "Pause"], ["F / F11 / double click", "Fullscreen"], ["M", "Mute"], ["↑ ↓ / wheel", "Volume"],
+                            ["E", "Enhancement on / off"], ["P", "This panel"], ["C", "Source"], ["1 – 9", "Load profile"], ["F3", "Frame-time overlay"],
+                            ["F9", "Save replay"], ["F10", "Record"], ["F12", "Screenshot"], ["Home", "Back to the start screen"]]
+                    delegate: Item {
+                        required property var modelData
+                        width: dbgPage.width; height: 20
+                        KeyChip { text: modelData[0]; anchors.verticalCenter: parent.verticalCenter }
+                        Text { x: 150; anchors.verticalCenter: parent.verticalCenter; font.family: Theme.font; font.pixelSize: 12; color: Theme.label; text: modelData[1] }
                     }
                 }
             }
         }
     }
+    }   // body
 }

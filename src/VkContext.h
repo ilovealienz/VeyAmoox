@@ -1,4 +1,4 @@
-// VeyAmux for Linux - minimal Vulkan compute context.
+// VeyAmoox for Linux - minimal Vulkan compute context.
 // Shaders are the original Veyra (Windows) HLSL, compiled to SPIR-V by DXC with
 //   -fvk-t-shift 0 / -fvk-u-shift 16 / -fvk-b-shift 32 / -fvk-s-shift 48
 // so every shader fits ONE universal descriptor set layout (see below).
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 constexpr uint32_t kBindSampled = 0;    // t0..t11  (SAMPLED_IMAGE)
 constexpr uint32_t kSampledCount = 12;
@@ -53,13 +53,11 @@ public:
         bool antiLag = false;            // VK_AMD_anti_lag (RADV from Mesa 26.3, AMD's own drivers)
         bool dmabufExport = false;       // VK_KHR_external_memory_fd + VK_EXT_external_memory_dma_buf (GPU-direct recording)
         bool lowLatency2 = false;        // VK_NV_low_latency2 + VK_KHR_present_id (NVIDIA Reflex)
-        bool presentWait = false;        // VK_KHR_present_id + VK_KHR_present_wait (capture-to-screen timing, debug)
         bool coopMatrix = false;         // VK_KHR_cooperative_matrix (matrix units: RDNA 3/4, NVIDIA tensor cores, Intel XMX)
         bool coopMatrixM1 = false;       // VK_EXT_cooperative_matrix_maintenance1 (per-element ops, conversions)
         bool coopConversions = false;    //   ... with cooperativeMatrixConversions (accumulator -> A/B: FSR 4 FP8)
         bool float8 = false;             // VK_EXT_shader_float8 (FP8 in shaders and cooperative matrices: RDNA 4)
         bool intDot = false;             // shaderIntegerDotProduct (packed int8 dot products)
-        bool perfQuery = false;          // VK_KHR_performance_query (hardware counters, VeyAmux Debug)
         uint32_t vendor = 0;             // PCI vendor: 0x1002 AMD, 0x10de NVIDIA, 0x8086 Intel
     };
     const Caps& caps() const { return caps_; }
@@ -75,7 +73,7 @@ public:
 
     BufferRes createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostCachedReadback);
     void destroy(BufferRes& b);
-    // Images are created in GENERAL layout (all VeyAmux passes use GENERAL).
+    // Images are created in GENERAL layout (all VeyAmoox passes use GENERAL).
     ImageRes createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage,
                          uint32_t depth = 1, bool volume = false);
     void destroy(ImageRes& i);
@@ -142,4 +140,4 @@ private:
     Caps caps_;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

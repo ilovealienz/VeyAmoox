@@ -2,15 +2,15 @@
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors (https://github.com/DosukaSOL/PushFPS).
 // Ported into Veyra on 2026-11-19 from PushFPS include/veyra/engine/PushPacingRepair.h (commit 3be641ca) and adapted: renamed and wired
 // into Veyra's settings, engine and interface.
-// Taken into VeyAmux for Linux on 2026-11-20 from Veyra-NRVideo 2.2.0 include/veyra/engine/FramePacingRepair.h, unchanged
-// apart from the namespace (veyamux) and this note. How VeyAmux uses it: MediaEngine (capture loop and pacer thread).
+// Taken into VeyAmoox for Linux on 2026-11-20 from Veyra-NRVideo 2.2.0 include/veyra/engine/FramePacingRepair.h, unchanged
+// apart from the namespace (veyamoox) and this note. How VeyAmoox uses it: MediaEngine (capture loop and pacer thread).
 #pragma once
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 
-namespace veyamux {
+namespace veyamoox {
 // Frame pacing repair (EnhancementSettings::pacingRepair).
 //
 // Many console games locked to 30 FPS do not show their frames evenly: instead
@@ -40,7 +40,7 @@ namespace veyamux {
 //     unevenness is the refresh quantization of a steady rate.
 // A stall (the newest frame far off the line) restarts the window there; a
 // genuinely variable frame rate fails the second test and keeps Veyra's times.
-// Units: 100 ns (VeyAmux converts its steady_clock times).
+// Units: 100 ns (VeyAmoox converts its steady_clock times).
 class FramePacingRepair {
 public:
     static constexpr unsigned kWindow = 16;

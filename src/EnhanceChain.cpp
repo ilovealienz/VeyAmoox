@@ -10,7 +10,7 @@
 #include <cstring>
 #include <fstream>
 
-namespace veyamux {
+namespace veyamoox {
 namespace {
 constexpr VkFormat kLinearFmt = VK_FORMAT_R16G16B16A16_SFLOAT;
 constexpr VkImageUsageFlags kWork = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -42,7 +42,6 @@ EnhanceChain::~EnhanceChain() {
     liveMode_ = false;
     if (ctx_.device()) vkDeviceWaitIdle(ctx_.device());
     timer_.destroy();
-    counters_.destroy();
     releaseStream();
     fsrUp_.reset();
     fsr4Up_.reset();
@@ -50,8 +49,6 @@ EnhanceChain::~EnhanceChain() {
     ctx_.destroy(nisScale_);
     ctx_.destroy(smaaArea_);
     ctx_.destroy(smaaSearch_);
-    ctx_.destroy(cmpLab_[0]);
-    ctx_.destroy(cmpLab_[1]);
     ctx_.destroy(nisUsm_);
     ctx_.destroy(nisStaging_);
     ctx_.destroy(fgOut_);
@@ -81,10 +78,9 @@ bool EnhanceChain::loadKernel(const std::string& name, std::string& error) {
 }
 
 bool EnhanceChain::init(std::string& error) {
-    for (const char* n : {"RgbToLinear", "AaLuma", "AaFxaa3", "AaFxaa4", "AaFxaa5", "LxSgsr", "LxEnhance", "ScaleBlit", "LxYuv", "LxDownscale", "LxNlm", "LxTemporalNr", "LxP010", "LxHdrRgb", "LxNv12", "LxPqOut", "LxNis", "LxCrtGeom", "LxCrtLottes", "LxCrtEasymode", "LxZfastCrt", "LxZfastLcd", "LxPixelGrid", "LxDeflicker", "LxFit", "LxHudUpdate", "LxHudCompose", "AaSmaaEdges", "AaSmaaWeightsMEDIUM", "AaSmaaWeightsHIGH", "AaSmaaWeightsULTRA", "AaSmaaBlend", "ColorDetailReduce", "ColorDetailBlur", "ColorDetailApply", "LxCompare"})
+    for (const char* n : {"RgbToLinear", "AaLuma", "AaFxaa3", "AaFxaa4", "AaFxaa5", "LxSgsr", "LxEnhance", "ScaleBlit", "LxYuv", "LxDownscale", "LxNlm", "LxTemporalNr", "LxP010", "LxHdrRgb", "LxNv12", "LxPqOut", "LxNis", "LxCrtGeom", "LxCrtLottes", "LxCrtEasymode", "LxZfastCrt", "LxZfastLcd", "LxPixelGrid", "LxDeflicker", "LxFit", "LxHudUpdate", "LxHudCompose", "AaSmaaEdges", "AaSmaaWeightsMEDIUM", "AaSmaaWeightsHIGH", "AaSmaaWeightsULTRA", "AaSmaaBlend", "ColorDetailReduce", "ColorDetailBlur", "ColorDetailApply"})
         if (!loadKernel(n, error)) return false;
     timer_.init(ctx_.physical(), ctx_.device(), ctx_.queueFamily());   // optional: no timestamps = no GPU time shown
-    if (ctx_.caps().perfQuery) counters_.init(ctx_.instance(), ctx_.physical(), ctx_.device(), ctx_.queueFamily());
     return true;
 }
 
@@ -109,7 +105,7 @@ void EnhanceChain::outputSize(int w, int h, const EnhanceSettings& s, int& ow, i
 void EnhanceChain::releaseResources() {
     mvPrev_ = false;
     uploadValid_ = false;
-    for (ImageRes* i : {&src_, &lin_, &linB_, &luma_, &up_, &fin_, &rawPacked_, &rawY_, &rawUV_, &rawY16_, &rawUV16_, &src16_, &nrOut_, &nrHist_[0], &nrHist_[1], &dfOut_, &dfPrev_[0], &dfPrev_[1], &dfAl_[0], &dfAl_[1], &dfPrev2_[0], &dfPrev2_[1], &pre8_, &cmp_, &smaaEdges_, &smaaWeights_, &detLow_[0], &detLow_[1], &detOut_}) ctx_.destroy(*i);
+    for (ImageRes* i : {&src_, &lin_, &linB_, &luma_, &up_, &fin_, &rawPacked_, &rawY_, &rawUV_, &rawY16_, &rawUV16_, &src16_, &nrOut_, &nrHist_[0], &nrHist_[1], &dfOut_, &dfPrev_[0], &dfPrev_[1], &dfAl_[0], &dfAl_[1], &dfPrev2_[0], &dfPrev2_[1], &pre8_, &smaaEdges_, &smaaWeights_, &detLow_[0], &detLow_[1], &detOut_}) ctx_.destroy(*i);
     nrHistory_ = false;
     dfHistory_ = false;
     if (liveMode_) retire(out8_); else ctx_.destroy(out8_);
@@ -217,14 +213,7 @@ bool EnhanceChain::process(const uint8_t* rgba, int w, int h, int stride, const 
 
     auto post = [&](const ImageRes* start, BufferRes& dstBuf) {
         recordPost(start, s);
-        // test hook (veyamux-upscale-test): the comparison picture instead of the finished one
         const ImageRes* shown = &out8_;
-        if (const int cm = cmpMode_.load(); cm > 0) {
-            if (const ImageRes* c = recordCompare(cm)) {
-                shown = c; ow = int(c->width); oh = int(c->height); outW = ow; outH = oh;
-                if (dstBuf.size < VkDeviceSize(ow) * oh * 4) { ctx_.destroy(dstBuf); dstBuf = ctx_.createBuffer(VkDeviceSize(ow) * oh * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); }
-            }
-        }
         VkBufferImageCopy rb{};
         rb.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         rb.imageExtent = {uint32_t(ow), uint32_t(oh), 1};
@@ -265,10 +254,10 @@ void EnhanceChain::recordPost(const ImageRes* start, const EnhanceSettings& s) {
     const bool deflicker = s.enabled && s.deflicker;
     // One motion estimate per frame for anti-flicker, the temporal denoiser and FSR 3.1 upscaling: all three need the
     // motion between this source frame and the last, and estimating it costs about 3 ms at 4K on an RX 9070 XT
-    // (benchmark). Before, FSR 3.1 estimated it again on its own input.
+    // (measured). Before, FSR 3.1 estimated it again on its own input.
     const bool fsr3 = s.enabled && s.upscaler == Upscaler::AmdFsr3 && !s.retroTv && !s.pixelActive() &&
                       (ow != w || oh != h || s.fsrNativeAa());
-    static const bool ownFsrMotion = std::getenv("VEYAMUX_FSR_OWN_MOTION") != nullptr;   // the old way, to compare
+    static const bool ownFsrMotion = std::getenv("VEYAMOOX_FSR_OWN_MOTION") != nullptr;   // the old way, to compare
     const bool fsr4 = s.enabled && s.upscaler == Upscaler::AmdFsr4 && !s.retroTv && !s.pixelActive() && (ow != w || oh != h || s.fsrNativeAa());
     const bool needMv = temporalNr || deflicker || (fsr3 && !ownFsrMotion) || fsr4;
     const ImageRes* mv = needMv ? recordMotion(start) : nullptr;
@@ -449,7 +438,7 @@ static constexpr float kNrBlend[3] = {0.6f, 0.8f, 0.9f};   // temporal: at most 
 const ImageRes* EnhanceChain::recordMotion(const ImageRes* in) {
     if (!nrMotion_) nrMotion_ = std::make_unique<MotionEstimator>(ctx_, dir_);
     std::string e;
-    static const bool zeroMv = std::getenv("VEYAMUX_NR_ZEROMV") != nullptr;   // test hook: no motion
+    static const bool zeroMv = std::getenv("VEYAMOOX_NR_ZEROMV") != nullptr;   // test hook: no motion
     // a reset when neither temporal pass has history (a new sequence)
     // a reset when the estimator did not see the previous frame (a new sequence, or no motion was needed last frame)
     const bool reset = !mvPrev_ || zeroMv;
@@ -470,7 +459,7 @@ const ImageRes* EnhanceChain::recordDeflicker(const ImageRes* in, const ImageRes
         dfHistory_ = false;
         if (!dfOut_.image || !dfPrev_[0].image || !dfPrev_[1].image || !dfAl_[0].image || !dfAl_[1].image || !dfPrev2_[0].image || !dfPrev2_[1].image) return in;
     }
-    static const float thr = std::getenv("VEYAMUX_DF_THRESHOLD") ? float(std::atof(std::getenv("VEYAMUX_DF_THRESHOLD"))) : 0.02f;
+    static const float thr = std::getenv("VEYAMOOX_DF_THRESHOLD") ? float(std::atof(std::getenv("VEYAMOOX_DF_THRESHOLD"))) : 0.02f;
     const int prev = dfCur_;
     dfCur_ ^= 1;
     struct { uint32_t w, h; float threshold, strength; uint32_t history, p0, p1, p2; } dp{
@@ -509,8 +498,8 @@ const ImageRes* EnhanceChain::recordDenoise(const ImageRes* in, const EnhanceSet
     }
     if (s.denoise == Denoise::Spatial || s.denoise == Denoise::Both) {
         // after the temporal pass less noise is left: a gentler spatial pass keeps more texture
-        static const float tuneS = std::getenv("VEYAMUX_NR_SIGMA") ? float(std::atof(std::getenv("VEYAMUX_NR_SIGMA"))) : 0.0f;
-        static const float tuneH = std::getenv("VEYAMUX_NR_H") ? float(std::atof(std::getenv("VEYAMUX_NR_H"))) : 0.7f;
+        static const float tuneS = std::getenv("VEYAMOOX_NR_SIGMA") ? float(std::atof(std::getenv("VEYAMOOX_NR_SIGMA"))) : 0.0f;
+        static const float tuneH = std::getenv("VEYAMOOX_NR_H") ? float(std::atof(std::getenv("VEYAMOOX_NR_H"))) : 0.7f;
         const float sg = (tuneS > 0 ? tuneS : kNrSigma[k]) * (s.denoise == Denoise::Both ? 0.6f : 1.0f);
         struct { uint32_t w, h; float sigma, filterH; } np{uint32_t(w), uint32_t(h), sg, sg * tuneH};
         run("LxNlm", {cur}, {&nrOut_}, &np, sizeof np, w, h, 16);
@@ -567,7 +556,7 @@ bool EnhanceChain::recordLive(VkCommandBuffer cb, int slot, const LiveInput& in,
     outputSize(in.w, in.h, s, ow, oh);
     // the window fit (not for pixel-perfect: the display enlarges by whole numbers, sharp)
     int dw = 0, dh = 0;
-    static const bool noFit = std::getenv("VEYAMUX_NO_FIT") != nullptr;   // the old bilinear stretch, to compare
+    static const bool noFit = std::getenv("VEYAMOOX_NO_FIT") != nullptr;   // the old bilinear stretch, to compare
     if (!noFit && s.fitW >= 16 && s.fitH >= 16 && !s.pixelActive() && (std::abs(s.fitW - ow) > 1 || std::abs(s.fitH - oh) > 1)) {
         dw = s.fitW & ~1; dh = s.fitH & ~1;
     }
@@ -590,7 +579,7 @@ bool EnhanceChain::recordLive(VkCommandBuffer cb, int slot, const LiveInput& in,
     if (!ensureLive(in.w, in.h, ow, oh, error, dw, dh, in.reuse ? 0 : in.size)) return false;
     if (in.reuse && !uploadValid_) { error.clear(); return false; }   // the images were just made again
     hudLock_ = s.hudLock;
-    fgInterp_ = s.frameGen == FrameGenMode::VeyAmux ? int(s.fgNeural == 2 ? FsrFrameGen::kMihawk : FsrFrameGen::kVeyAmux) : s.fgInterp;
+    fgInterp_ = s.frameGen == FrameGenMode::VeyAmoox ? int(s.fgNeural == 2 ? FsrFrameGen::kMihawk : FsrFrameGen::kVeyAmoox) : s.fgInterp;
     fgNeural_ = s.fgNeural;
     fgMult_ = std::clamp(s.fgMult, 2, 4);
     collectRetired();
@@ -609,7 +598,6 @@ bool EnhanceChain::recordLive(VkCommandBuffer cb, int slot, const LiveInput& in,
 
     ctx_.beginExternal(cb, sl);
     timer_.begin(cb, sl);
-    counters_.begin(cb, sl);
     // Previous frames may still be reading our images (Qt's fragment pass) or the staging buffer: wait for them.
     {
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -683,16 +671,10 @@ bool EnhanceChain::recordLive(VkCommandBuffer cb, int slot, const LiveInput& in,
     const ImageRes& canvas = (pre8_.image && (dw_ != ow_ || dh_ != oh_)) ? pre8_ : out8_;
     if (streamMaxH_.load() >= 0) { recordStream(cb, canvas, 0); timer_.mark(cb, GpuTimer::Output); }
     // with frame generation the recording takes the in-between frames too (after it, below), then the real one
-    const bool fgRec = s.fsrFg() && recFg_.load() && recMaxH_.load() >= 0 && cmpMode_.load() == 0 && &canvas == &out8_ &&
-                       (fgInterp_ == FsrFrameGen::kVeyAmux || fgInterp_ == FsrFrameGen::kMihawk);
-    if (recMaxH_.load() >= 0) {
-        const int cm = cmpMode_.load();
-        const ImageRes* c = cm > 0 ? recordCompare(cm) : nullptr;
-        if (c) recordRec(cb, *c, in.time, cm == 3);   // vertical clips keep their 1080x1920
-        else if (!fgRec) recordRec(cb, canvas, in.time);
-    }
+    const bool fgRec = s.fsrFg() && recFg_.load() && recMaxH_.load() >= 0 && &canvas == &out8_ &&
+                       (fgInterp_ == FsrFrameGen::kVeyAmoox || fgInterp_ == FsrFrameGen::kMihawk);
+    if (recMaxH_.load() >= 0 && !fgRec) recordRec(cb, canvas, in.time);
     if (shotWanted_.exchange(false)) recordShot(cb, out8_);
-    counters_.end(cb, sl);   // the enhancement work (frame generation, after this, is not in the counters)
 
     // FSR frame generation: the generated frame goes to the display image now, the real one half a frame later.
     if (s.fsrFg()) {
@@ -755,8 +737,8 @@ bool EnhanceChain::recordNis(const ImageRes& src, int w, int h, int ow, int oh) 
         ctx_.computeBarrier();
     }
     NISConfig cfg{};
-    // NIS sharpness 0..1 (NVIDIA's default 0.5); VeyAmux's own Sharpness slider still applies afterwards
-    static const float sharp = std::getenv("VEYAMUX_NIS_SHARP") ? float(std::atof(std::getenv("VEYAMUX_NIS_SHARP"))) : 0.4f;
+    // NIS sharpness 0..1 (NVIDIA's default 0.5); VeyAmoox's own Sharpness slider still applies afterwards
+    static const float sharp = std::getenv("VEYAMOOX_NIS_SHARP") ? float(std::atof(std::getenv("VEYAMOOX_NIS_SHARP"))) : 0.4f;
     if (!NVScalerUpdateConfig(cfg, sharp, 0, 0, uint32_t(w), uint32_t(h), uint32_t(w), uint32_t(h),
                               0, 0, uint32_t(ow), uint32_t(oh), uint32_t(ow), uint32_t(oh), NISHDRMode::Linear))
         return false;
@@ -820,12 +802,12 @@ bool EnhanceChain::recordFg(VkCommandBuffer cb) {
         fgReset_ = true;
         ++liveGen_;
     }
-    if (!fgActive_) { fgActive_ = true; fgReset_ = true; ++liveGen_; if (std::getenv("VEYAMUX_DEBUG_FG")) std::fprintf(stderr, "FG: on (%ux%u, HUD lock %d)\n", out8_.width, out8_.height, int(hudLock_)); }
+    if (!fgActive_) { fgActive_ = true; fgReset_ = true; ++liveGen_; if (std::getenv("VEYAMOOX_DEBUG_FG")) std::fprintf(stderr, "FG: on (%ux%u, HUD lock %d)\n", out8_.width, out8_.height, int(hudLock_)); }
     if (!fg_) fg_ = std::make_unique<FsrFrameGen>(ctx_, dir_);
     if (fg_->interpolator() != fgInterp_) { fg_->setInterpolator(fgInterp_); fgReset_ = true; }
-    // 3x / 4x (VeyAmux's own interpolation): more in-between frames from the same motion
+    // 3x / 4x (VeyAmoox's own interpolation): more in-between frames from the same motion
     fg_->setNeuralAssist(fgNeural_ == 1);
-    int extraN = (fgInterp_ == FsrFrameGen::kVeyAmux || fgInterp_ == FsrFrameGen::kMihawk) ? std::min(fgMult_, fgMultLimit_) - 2 : 0;
+    int extraN = (fgInterp_ == FsrFrameGen::kVeyAmoox || fgInterp_ == FsrFrameGen::kMihawk) ? std::min(fgMult_, fgMultLimit_) - 2 : 0;
     if (extraN > 0 && !fgExtra_[extraN - 1].image) {
         const VkImageUsageFlags u = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         for (int i = 0; i < extraN; ++i) if (!fgExtra_[i].image) {
@@ -841,7 +823,7 @@ bool EnhanceChain::recordFg(VkCommandBuffer cb) {
     const bool reset = fgReset_;
     std::string err;
     if (!fg_->record(cb, out8_, fgOut_, reset, frameMs_, err, outPq_, frameNits_)) {
-        if (std::getenv("VEYAMUX_DEBUG_FG") && err != fgError_) std::fprintf(stderr, "FG: %s\n", err.c_str());
+        if (std::getenv("VEYAMOOX_DEBUG_FG") && err != fgError_) std::fprintf(stderr, "FG: %s\n", err.c_str());
         fgError_ = err;
         fgActive_ = fgRealPending_ = false;
         ++liveGen_;
@@ -908,7 +890,7 @@ void EnhanceChain::recordShowReal(VkCommandBuffer cb) {
     }
     copyToDisplay(cb, out8_);
     fgRealPending_ = false;
-    if (std::getenv("VEYAMUX_DEBUG_FG")) { static int n = 0; if (++n % 30 == 0) std::fprintf(stderr, "FG: %d real frames shown after generated ones\n", n); }
+    if (std::getenv("VEYAMOOX_DEBUG_FG")) { static int n = 0; if (++n % 30 == 0) std::fprintf(stderr, "FG: %d real frames shown after generated ones\n", n); }
 }
 
 void EnhanceChain::recordStream(VkCommandBuffer cb, const ImageRes& src, int delayMs) {
@@ -974,54 +956,6 @@ void EnhanceChain::pollStream(std::vector<StreamFrame>& out) {
 
 
 // ------------------------------------------------------------------ recording / screenshot readback
-
-void EnhanceChain::setCompareLabels(std::vector<uint8_t> a, int aw, int ah, std::vector<uint8_t> b, int bw, int bh) {
-    std::lock_guard l(cmpM_);
-    cmpLabNew_[0] = {std::move(a), aw, ah};
-    cmpLabNew_[1] = {std::move(b), bw, bh};
-    cmpLabDirty_ = true;
-}
-
-// The comparison picture (LxCompare): the original (lin_, the last real frame before any enhancement) beside the
-// finished one (out8_). Null when it cannot be made (then the normal picture is recorded).
-const ImageRes* EnhanceChain::recordCompare(int mode) {
-    if (!kernel("LxCompare") || !out8_.image || !lin_.image) return nullptr;
-    {
-        std::lock_guard l(cmpM_);
-        if (cmpLabDirty_ || !cmpLab_[0].image) {
-            cmpLabDirty_ = false;
-            for (int i = 0; i < 2; ++i) {
-                const Label& lb = cmpLabNew_[i];
-                const bool has = lb.w > 0 && lb.h > 0 && lb.rgba.size() >= size_t(lb.w) * lb.h * 4;
-                const uint32_t w = has ? uint32_t(lb.w) : 1, h = has ? uint32_t(lb.h) : 1;
-                if (cmpLab_[i].width != w || cmpLab_[i].height != h) {
-                    if (cmpLab_[i].image) retire(cmpLab_[i]);
-                    cmpLab_[i] = ctx_.createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-                }
-                const uint8_t clear[4] = {0, 0, 0, 0};
-                if (!cmpLab_[i].image || !ctx_.uploadImage(cmpLab_[i], has ? lb.rgba.data() : clear, w * 4)) return nullptr;
-            }
-        }
-    }
-    const uint32_t w = mode == 3 ? 1080u : out8_.width, h = mode == 3 ? 1920u : out8_.height;
-    if (cmp_.width != w || cmp_.height != h) {
-        if (cmp_.image) retire(cmp_);
-        cmp_ = ctx_.createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-        if (!cmp_.image) return nullptr;
-    }
-    // reveal: sweep 2 s left to right, hold 1 s on VeyAmux, sweep back 2 s, hold 1 s on the original
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - cmpStart_.load()).count();
-    const double ph = std::fmod(std::max(0.0, t), 6.0);
-    auto ease = [](double x) { return x * x * (3.0 - 2.0 * x); };
-    const float sweep = float(ph < 2.0 ? ease(ph / 2.0) : ph < 3.0 ? 1.0 : ph < 5.0 ? 1.0 - ease((ph - 3.0) / 2.0) : 0.0);
-    const bool haveA = cmpLab_[0].width > 1, haveB = cmpLab_[1].width > 1;
-    struct { uint32_t w, h, mode, pq; float nits, sweep; uint32_t aw, ah, bw, bh; float scale, p0; } cp{
-        w, h, uint32_t(mode), outPq_ ? 1u : 0u, frameNits_, sweep,
-        haveA ? cmpLab_[0].width : 0u, haveA ? cmpLab_[0].height : 0u, haveB ? cmpLab_[1].width : 0u, haveB ? cmpLab_[1].height : 0u,
-        float(std::max(1.0, (mode == 3 ? 1920.0 : double(h)) / 1080.0)), 0};
-    run("LxCompare", {&lin_, &out8_, &cmpLab_[0], &cmpLab_[1]}, {&cmp_}, &cp, sizeof cp, int(w), int(h), 16);
-    return &cmp_;
-}
 
 void EnhanceChain::recordRec(VkCommandBuffer cb, const ImageRes& src, std::chrono::steady_clock::time_point t, bool keepSize) {
     if (!src.image || src.width == 0) return;
@@ -1183,4 +1117,4 @@ void EnhanceChain::releaseStream() {
     }
 }
 
-} // namespace veyamux
+} // namespace veyamoox

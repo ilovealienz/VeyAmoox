@@ -1,10 +1,4 @@
 #include "CaptureSource.h"
-#include "DemoSource.h"
-#include "Libretro.h"
-#include "RemotePlay.h"
-#include "Moonlight.h"
-#include "Gfn.h"
-#include "Xcloud.h"
 #include "ScreenCast.h"
 #include <cstdio>
 
@@ -36,7 +30,7 @@ extern "C" {
 #define V4L2_PIX_FMT_P010 v4l2_fourcc('P', '0', '1', '0')   // 10-bit 4:2:0, Y plane + interleaved CbCr, 16 bits per sample
 #endif
 
-namespace veyamux {
+namespace veyamoox {
 namespace {
 int xioctl(int fd, unsigned long req, void* arg) {
     int r;
@@ -240,7 +234,7 @@ void orderCaptureModes(std::vector<CaptureMode>& modes) {
             modes.erase(modes.begin() + second);
             modes.insert(modes.begin(), next);
         }
-        // between them: 1080p uncompressed at the same rate (a quarter of the USB traffic, so much less delay; VeyAmux
+        // between them: 1080p uncompressed at the same rate (a quarter of the USB traffic, so much less delay; VeyAmoox
         // can enlarge it again)
         if (top.h > 1080) {
             int mid = -1;
@@ -415,7 +409,7 @@ bool FrameConverter::openHw() {
     const AVCodec* c = avcodec_find_decoder(AV_CODEC_ID_MJPEG);
     if (!c) return false;
     struct Try { AVHWDeviceType type; const char* name; };
-    // VA-API: AMD and Intel (and the graphics card VEYAMUX_VAAPI_DEVICE names); CUDA: NVIDIA's NVDEC
+    // VA-API: AMD and Intel (and the graphics card VEYAMOOX_VAAPI_DEVICE names); CUDA: NVIDIA's NVDEC
     for (const Try& t : {Try{AV_HWDEVICE_TYPE_VAAPI, "VA-API"}, Try{AV_HWDEVICE_TYPE_CUDA, "NVDEC"}}) {
         AVPixelFormat fmt = AV_PIX_FMT_NONE;
         for (int i = 0;; ++i) {
@@ -424,7 +418,7 @@ bool FrameConverter::openHw() {
             if (cfg->device_type == t.type && (cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) { fmt = cfg->pix_fmt; break; }
         }
         if (fmt == AV_PIX_FMT_NONE) continue;   // this FFmpeg has no such path for MJPEG
-        const char* dev = t.type == AV_HWDEVICE_TYPE_VAAPI ? std::getenv("VEYAMUX_VAAPI_DEVICE") : nullptr;
+        const char* dev = t.type == AV_HWDEVICE_TYPE_VAAPI ? std::getenv("VEYAMOOX_VAAPI_DEVICE") : nullptr;
         AVBufferRef* device = nullptr;
         if (av_hwdevice_ctx_create(&device, t.type, dev, nullptr, 0) < 0) continue;
         AVCodecContext* ctx = avcodec_alloc_context3(c);
@@ -524,39 +518,6 @@ bool CaptureSource::open(const std::string& path, const CaptureMode& mode, std::
     delivered_.reset();
     rawCompare_.reset();
     newSinceDelivered_ = true;
-    if (isRemotePlay(path)) {
-        std::unique_ptr<NetStream> s;
-        if (isMoonlight(path)) s = std::make_unique<moonlight::Stream>();
-        else if (isGfn(path)) s = std::make_unique<gfn::Stream>();
-        else if (isXcloud(path)) s = std::make_unique<xcloud::Stream>();
-        else s = std::make_unique<remoteplay::Stream>();
-        if (!s->open(path, error)) return false;
-        w_ = s->width(); h_ = s->height(); fps_ = s->fps();
-        card_ = s->name();
-        fourcc_ = 0;
-        ps_ = std::move(s);
-        return true;
-    }
-    if (isRetro(path)) {
-        auto g = std::make_unique<retro::Stream>();
-        if (!g->open(error)) return false;
-        w_ = g->width(); h_ = g->height(); fps_ = g->fps();
-        card_ = g->name();
-        fourcc_ = 0;
-        retro_ = std::move(g);
-        return true;
-    }
-    if (isDemo(path)) {
-        auto d = std::make_unique<demo::Stream>();
-        // "demo:<fps>[:<height>]"
-        const char* colon = std::strchr(path.c_str() + 5, ':');
-        if (!d->open(std::atoi(path.c_str() + 5), colon ? std::atoi(colon + 1) : 1080, error)) return false;
-        demo_ = std::move(d);
-        w_ = demo_->width(); h_ = demo_->height(); fps_ = demo_->fps();
-        card_ = "Abyssal Garden (demo)";
-        fourcc_ = 0;
-        return true;
-    }
     if (isScreenCast(path)) {
         int pfd = -1; unsigned node = 0;
         if (std::sscanf(path.c_str(), "pipewire:%d:%u", &pfd, &node) != 2) { error = "Bad screen share address"; return false; }
@@ -569,7 +530,7 @@ bool CaptureSource::open(const std::string& path, const CaptureMode& mode, std::
         return true;
     }
     v4l2_format fmt{};
-    // A device another process is still streaming from answers EBUSY. That is typically the previous VeyAmux still
+    // A device another process is still streaming from answers EBUSY. That is typically the previous VeyAmoox still
     // shutting down after "Restart now" (the Vulkan layers can make that take a moment): wait up to 5 s for it.
     for (int attempt = 0;; ++attempt) {
         fd_ = ::open(path.c_str(), O_RDWR | O_NONBLOCK);
@@ -641,9 +602,6 @@ CaptureSource::Mapping::~Mapping() {
 
 void CaptureSource::close() {
     sc_.reset();
-    demo_.reset();
-    ps_.reset();
-    retro_.reset();
     if (fd_ < 0) return;
     if (map_) { std::lock_guard l(map_->m); map_->live = false; }   // buffers still held are not queued again
     if (streaming_) { int type = V4L2_BUF_TYPE_VIDEO_CAPTURE; xioctl(fd_, VIDIOC_STREAMOFF, &type); streaming_ = false; }
@@ -678,7 +636,7 @@ void CaptureSource::probeRaw(const v4l2_buffer& b) {
     if (!luma) return;
     // every buffer (also ones dropped for latency) is compared once, in full, against the last new picture; the result
     // feeds the measured picture rate and decides whether the next frame handed out is a repeat (readLatest)
-    static const bool sparse = std::getenv("VEYAMUX_DEDUP_SPARSE") != nullptr;   // the old sparse grid, to compare
+    static const bool sparse = std::getenv("VEYAMOOX_DEDUP_SPARSE") != nullptr;   // the old sparse grid, to compare
     if (sparse) { probe_.feed(luma, w_, h_, rawStride_, step, captureTime(b)); return; }
     const bool isNew = rawCompare_.changed(luma, w_, h_, rawStride_, step);
     newSinceDelivered_ = newSinceDelivered_ || isNew;
@@ -721,47 +679,6 @@ bool CaptureSource::dequeueNewest(v4l2_buffer& held, std::string& error) {
 }
 
 CaptureSource::Result CaptureSource::read(std::vector<uint8_t>& rgba, int timeoutMs, std::string& error) {
-    if (ps_) {
-        RawFrame f;
-        const auto r = ps_->readLatest(f, timeoutMs, error);
-        if (r != NetStream::Result::Frame) return r == NetStream::Result::Timeout ? Result::Timeout : Result::Error;
-        if (f.fmt == RawFrame::RGBA) {   // GeForce NOW: already RGBA
-            w_ = f.w; h_ = f.h;
-            rgba.swap(f.data);
-            lastRepeat_ = false;
-            probeRgba(rgba);
-            return Result::Frame;
-        }
-        const int fmt = int(f.fmt);
-        if (f.w != psConvW_ || f.h != psConvH_ || fmt != psConvFmt_) {
-            if (!psConv_.init(f.fmt == RawFrame::P010 ? V4L2_PIX_FMT_P010 : V4L2_PIX_FMT_NV12, f.w, f.h, f.stride, error)) return Result::Error;
-            psConvW_ = f.w; psConvH_ = f.h; psConvFmt_ = fmt;
-        }
-        w_ = f.w; h_ = f.h;
-        if (!psConv_.convert(f.data.data(), f.data.size(), rgba, error)) return Result::Timeout;
-        lastRepeat_ = false;
-        probeRgba(rgba);
-        return Result::Frame;
-    }
-    if (retro_) {
-        RawFrame f;
-        const auto r = retro_->readLatest(f, timeoutMs, error);
-        if (r != retro::Stream::Result::Frame) return r == retro::Stream::Result::Timeout ? Result::Timeout : Result::Error;
-        w_ = f.w; h_ = f.h;
-        lastRepeat_ = false;
-        probe_.feed(f.data.data() + 1, f.w, f.h, f.stride, 4, f.captured);
-        rgba.swap(f.data);
-        return Result::Frame;
-    }
-    if (demo_) {
-        RawFrame f;
-        const auto r = demo_->readLatest(f, timeoutMs, error);
-        if (r != demo::Stream::Result::Frame) return r == demo::Stream::Result::Timeout ? Result::Timeout : Result::Error;
-        lastRepeat_ = false;
-        probe_.feed(f.data.data() + 1, f.w, f.h, f.stride, 4, f.captured);
-        rgba.swap(f.data);
-        return Result::Frame;
-    }
     if (sc_) {
         RawFrame f;
         const auto r = sc_->readLatest(f, timeoutMs, error);
@@ -799,30 +716,6 @@ CaptureSource::Result CaptureSource::readLatest(RawFrame& out, int timeoutMs, st
     out.ext = nullptr;
     out.extSize = 0;
     out.fullRange = false;
-    if (ps_) {
-        out.repeat = false;
-        const auto r = ps_->readLatest(out, timeoutMs, error);
-        if (r == NetStream::Result::Frame) {
-            w_ = out.w; h_ = out.h;
-            if (out.fmt == RawFrame::RGBA) probe_.feed(out.data.data() + 1, out.w, out.h, out.stride, 4, out.captured);   // green
-            else if (out.fmt == RawFrame::NV12) probe_.feed(out.data.data(), out.w, out.h, out.stride, 1, out.captured);   // luma plane
-            else probe_.feed(out.data.data() + 1, out.w, out.h, out.stride, 2, out.captured);   // P010: high byte of luma
-        }
-        return r == NetStream::Result::Frame ? Result::Frame : r == NetStream::Result::Timeout ? Result::Timeout : Result::Error;
-    }
-    if (retro_) {
-        const auto r = retro_->readLatest(out, timeoutMs, error);
-        if (r == retro::Stream::Result::Frame) {
-            w_ = out.w; h_ = out.h;
-            probe_.feed(out.data.data() + 1, out.w, out.h, out.stride, 4, out.captured);
-        }
-        return r == retro::Stream::Result::Frame ? Result::Frame : r == retro::Stream::Result::Timeout ? Result::Timeout : Result::Error;
-    }
-    if (demo_) {
-        const auto r = demo_->readLatest(out, timeoutMs, error);
-        if (r == demo::Stream::Result::Frame) probe_.feed(out.data.data() + 1, out.w, out.h, out.stride, 4, out.captured);
-        return r == demo::Stream::Result::Frame ? Result::Frame : r == demo::Stream::Result::Timeout ? Result::Timeout : Result::Error;
-    }
     if (sc_) {
         const auto r = sc_->readLatest(out, timeoutMs, error);
         if (r == ScreenCastStream::Result::Frame) {
@@ -856,7 +749,7 @@ CaptureSource::Result CaptureSource::readLatest(RawFrame& out, int timeoutMs, st
                         : p010 ? RawFrame::P010 : RawFrame::NV12;
                 // no copy here: the renderer copies straight from the driver's buffer into the GPU upload buffer
                 // (only with enough buffers: the renderer may hold two, the card must keep at least three)
-                static const bool forceCopy = std::getenv("VEYAMUX_CAPTURE_COPY") != nullptr;   // the old way, to compare
+                static const bool forceCopy = std::getenv("VEYAMOOX_CAPTURE_COPY") != nullptr;   // the old way, to compare
                 // The renderer may hold up to five (two waiting for their paced time, the mailbox, the picture on
                 // screen, the frame being read); the card must always keep at least three to capture into.
                 int held = 0;
@@ -889,7 +782,7 @@ CaptureSource::Result CaptureSource::readLatest(RawFrame& out, int timeoutMs, st
                 out.fullRange = fullRange_;
                 // luma bytes for repeat detection: NV12 every byte, YUYV every 2nd, UYVY every 2nd from 1, P010 the high bytes
                 const int step = fourcc_ == V4L2_PIX_FMT_NV12 ? 1 : 2, off = (fourcc_ == V4L2_PIX_FMT_UYVY || p010) ? 1 : 0;
-                static const bool sparse = std::getenv("VEYAMUX_DEDUP_SPARSE") != nullptr;
+                static const bool sparse = std::getenv("VEYAMOOX_DEDUP_SPARSE") != nullptr;
                 if (sparse) out.repeat = !delivered_.changed(src + off, w_, h_, rawStride_, step, true);
                 else { out.repeat = !newSinceDelivered_; newSinceDelivered_ = false; }   // see probeRaw
                 res = Result::Frame;
@@ -926,4 +819,4 @@ CaptureSource::Result CaptureSource::readLatest(RawFrame& out, int timeoutMs, st
     return res;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">VeyAmoox</title>
+  <rect x="22" y="22" width="980" height="980" rx="230" fill="#171211"/>
+  <path d="M235 770 C350 770 400 570 512 570 C624 570 674 770 789 770"
+        fill="none" stroke="#FFF1DF" stroke-width="86" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M375 700 Q512 708 649 700"
+        fill="none" stroke="#FFF1DF" stroke-width="66" stroke-linecap="round"/>
+  <path d="M235 235 C350 235 400 500 512 500 C624 500 674 235 789 235"
+        fill="none" stroke="#FF7628" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

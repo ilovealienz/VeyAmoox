@@ -1,4 +1,4 @@
-// VeyAmux for Linux: checks AvSync with a made-up sync clip (60 fps flashes once a second, a 1 kHz beep 45 ms later,
+// VeyAmoox for Linux: checks AvSync with a made-up sync clip (60 fps flashes once a second, a 1 kHz beep 45 ms later,
 // noise on both). Exit 0 when the measured offset is within one frame.
 #include "AvSync.h"
 
@@ -9,7 +9,7 @@
 #include <vector>
 
 int main() {
-    using namespace veyamux;
+    using namespace veyamoox;
     for (double want : {45.0, -30.0, 0.0}) {
         AvSync s;
         s.start();

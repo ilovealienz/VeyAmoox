@@ -24,7 +24,7 @@ void fg_neural_destroy(fg_neural *neural);
 /* Records the method's passes into `cmd`, with the barriers between them. */
 void fg_neural_record(fg_neural *neural, VkCommandBuffer cmd, uint32_t slot, const fg_frame_pair *pair, VkImageView output);
 
-/* VeyAmux: the last block's flow (RGBA: the offsets to frame 0 and to frame 1 at the pair's t) and mask (R: a logit,
+/* VeyAmoox: the last block's flow (RGBA: the offsets to frame 0 and to frame 1 at the pair's t) and mask (R: a logit,
  * sigmoid = frame 0's weight) of the last call for `slot`, and the factors that take the flow's values to the frames'
  * pixels. false when there is no network. */
 bool fg_neural_field(const fg_neural *neural, uint32_t slot, VkImageView *flow, VkImageView *mask, float *scale_x, float *scale_y);

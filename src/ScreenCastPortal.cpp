@@ -1,4 +1,4 @@
-// VeyAmux for Linux: screen share portal (see ScreenCastPortal.h).
+// VeyAmoox for Linux: screen share portal (see ScreenCastPortal.h).
 #include "ScreenCastPortal.h"
 
 #include <QDBusArgument>
@@ -14,7 +14,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-namespace veyamux {
+namespace veyamoox {
 
 // ------------------------------------------------------------------ the portal
 
@@ -70,10 +70,10 @@ void ScreenCastPortal::start(const QString& restoreToken) {
         return;
     }
     restoreToken_ = restoreToken;
-    const QString t = QStringLiteral("veyamux%1").arg(QRandomGenerator::global()->generate());
+    const QString t = QStringLiteral("veyamoox%1").arg(QRandomGenerator::global()->generate());
     QVariantMap o;
     o["handle_token"] = t;
-    o["session_handle_token"] = QStringLiteral("veyamuxs%1").arg(++counter_);
+    o["session_handle_token"] = QStringLiteral("veyamooxs%1").arg(++counter_);
     step_ = 1;
     call("CreateSession", {o}, t);
 }
@@ -101,7 +101,7 @@ void ScreenCastPortal::onResponse(uint response, const QVariantMap& results) {
         uint types = prop("AvailableSourceTypes");
         types = types ? (types & 3u) : 3u;                 // 1 = screen, 2 = window
         const uint cursors = prop("AvailableCursorModes");
-        const QString t = QStringLiteral("veyamux%1").arg(QRandomGenerator::global()->generate());
+        const QString t = QStringLiteral("veyamoox%1").arg(QRandomGenerator::global()->generate());
         QVariantMap o;
         o["handle_token"] = t;
         o["types"] = QVariant::fromValue<uint>(types ? types : 3u);
@@ -114,7 +114,7 @@ void ScreenCastPortal::onResponse(uint response, const QVariantMap& results) {
         step_ = 2;
         call("SelectSources", {QVariant::fromValue(QDBusObjectPath(session_)), o}, t);
     } else if (step_ == 2) {
-        const QString t = QStringLiteral("veyamux%1").arg(QRandomGenerator::global()->generate());
+        const QString t = QStringLiteral("veyamoox%1").arg(QRandomGenerator::global()->generate());
         QVariantMap o;
         o["handle_token"] = t;
         step_ = 3;
@@ -149,4 +149,4 @@ void ScreenCastPortal::onResponse(uint response, const QVariantMap& results) {
     }
 }
 
-} // namespace veyamux
+} // namespace veyamoox

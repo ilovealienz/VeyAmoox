@@ -1,6 +1,6 @@
 #include "GpuTimer.h"
 
-namespace veyamux {
+namespace veyamoox {
 
 bool GpuTimer::init(VkPhysicalDevice phys, VkDevice dev, uint32_t queueFamily) {
     destroy();
@@ -91,4 +91,4 @@ GpuTimer::Sums GpuTimer::sums() const { std::lock_guard g(m_); return sums_; }
 float GpuTimer::totalMs() const { std::lock_guard g(m_); return total_; }
 std::array<float, GpuTimer::kStages> GpuTimer::stageMs() const { std::lock_guard g(m_); return stage_; }
 
-} // namespace veyamux
+} // namespace veyamoox

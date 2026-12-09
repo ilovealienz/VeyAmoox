@@ -1,22 +1,18 @@
-// Frame generation quality and speed: veyamux-fg-test <shaderDir> [source] [options]
+// Frame generation quality and speed: veyamoox-fg-test <shaderDir> [source] [options]
 //
 // A hold-out test. From a 60 fps sequence every other frame is left out; each interpolation method gets only the even
 // frames (as from a 30 fps game) and makes the in-between frame, which is compared with the real odd frame. So the
 // score says how close a generated frame is to what the game would really have shown, and the GPU time how much it
-// cost. Methods: FSR 3.1.6, afmf-linux (ported), VeyAmux's own, and two references: blending the two frames and
+// cost. Methods: FSR 3.1.6, afmf-linux (ported), VeyAmoox's own, and two references: blending the two frames and
 // repeating the previous one.
 //
-// source:  abyssal[:pose]          frames rendered by the built-in demo, the camera swimming and turning (default)
-//          raw:<file>:<w>x<h>      tightly packed RGBA frames (e.g. ffmpeg -i clip.mkv -f rawvideo -pix_fmt rgba out.rgba)
-// options: --frames N (rendered / read, default 64)   --size WxH (demo size, default 1280x720)   --dump DIR (PPM of
+// source:  raw:<file>:<w>x<h>      tightly packed RGBA frames (e.g. ffmpeg -i clip.mkv -f rawvideo -pix_fmt rgba out.rgba)
+// options: --frames N (rendered / read, default 64)   --dump DIR (PPM of
 //          one generated frame per method, and the truth)   --gen FILE (all generated frames of one method, raw RGBA)   --save FILE (the sequence as raw RGBA, to test again
-//          quickly with raw:FILE:WxH)   --methods fsr,afmf,veyamux,blend,repeat (which to run)
+//          quickly with raw:FILE:WxH)   --methods fsr,afmf,veyamoox,blend,repeat (which to run)
 // Scores: PSNR over the whole frame (dB, higher is better), and over the moving part only (pixels where the truth
 // differs from both neighbours by more than 4/255): static areas say little about interpolation.
 #include "FsrFrameGen.h"
-#ifdef VEYAMUX_HAVE_ABYSSAL
-#include "AbyssalScene.h"
-#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,7 +21,7 @@
 #include <string>
 #include <vector>
 
-using namespace veyamux;
+using namespace veyamoox;
 using Frame = std::vector<uint8_t>;
 
 namespace {
@@ -43,15 +39,14 @@ void writePpm(const std::string& path, const uint8_t* rgba, int w, int h) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::fprintf(stderr, "usage: %s <shaderDir> [abyssal[:pose] | raw:<file>:<w>x<h>] [--frames N] [--size WxH] [--dump DIR]\n", argv[0]); return 2; }
+    if (argc < 2) { std::fprintf(stderr, "usage: %s <shaderDir> raw:<file>:<w>x<h> [--frames N] [--dump DIR]\n", argv[0]); return 2; }
     const std::string shaderDir = argv[1];
-    int mult = 2;   // --mult 3|4: the game shows every 3rd / 4th frame, the methods make the 2 / 3 between (VeyAmux, blend)
-    std::string source = "abyssal", dump, save, only, genFile;   // --gen FILE: every generated frame, raw RGBA (one method)
+    int mult = 2;   // --mult 3|4: the game shows every 3rd / 4th frame, the methods make the 2 / 3 between (VeyAmoox, blend)
+    std::string source, dump, save, only, genFile;   // --gen FILE: every generated frame, raw RGBA (one method)
     int frames = 64, W = 1280, H = 720;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--frames" && i + 1 < argc) frames = std::atoi(argv[++i]);
-        else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &W, &H);
         else if (a == "--dump" && i + 1 < argc) dump = argv[++i];
         else if (a == "--save" && i + 1 < argc) save = argv[++i];
         else if (a == "--gen" && i + 1 < argc) genFile = argv[++i];
@@ -74,26 +69,8 @@ int main(int argc, char** argv) {
         }
         std::fclose(f);
     } else {
-#ifdef VEYAMUX_HAVE_ABYSSAL
-        int pose = 0;
-        if (source.size() > 8 && source[7] == ':') pose = std::atoi(source.c_str() + 8);
-        abyssal::Scene scene;
-        std::string err;
-        if (!scene.init(W, H, [](const char*, double) {}, err)) { std::fprintf(stderr, "demo: %s\n", err.c_str()); return 1; }
-        abyssal::Controls c;
-        c.pose = pose;
-        Frame rgba;
-        scene.frame(1.0 / 60, c, rgba);
-        c.pose = -1;
-        c.forward = 0.7;   // swimming forward while turning: parallax, occlusion, new content at the edges
-        c.stickX = 0.35;
-        c.stickY = 0.05;
-        for (int i = 0; i < frames; ++i) { scene.frame(1.0 / 60, c, rgba); seq.push_back(rgba); }
-        W = scene.width(); H = scene.height();
-#else
-        std::fprintf(stderr, "built without the demo scene: use raw:<file>:<w>x<h>\n");
+        std::fprintf(stderr, "source: raw:<file>:<w>x<h>\n");
         return 1;
-#endif
     }
     if (seq.size() < 12) { std::fprintf(stderr, "too few frames (%zu)\n", seq.size()); return 1; }
     std::printf("%zu frames %dx%d from %s\n", seq.size(), W, H, source.c_str());
@@ -142,7 +119,7 @@ int main(int argc, char** argv) {
     const int warm = 4;   // in-between frames left out of the score while the motion estimates settle
     struct Method { const char* name; const char* key; int interp; };   // interp -1 / -2: blend / repeat references
     const Method methods[] = {{"FSR 3.1.6", "fsr", FsrFrameGen::kFsr}, {"afmf-linux", "afmf", FsrFrameGen::kAfmf},
-                              {"VeyAmux", "veyamux", FsrFrameGen::kVeyAmux}, {"MihawkGen", "mihawk", FsrFrameGen::kMihawk}, {"blend", "blend", -1}, {"repeat", "repeat", -2}};
+                              {"VeyAmoox", "veyamoox", FsrFrameGen::kVeyAmoox}, {"MihawkGen", "mihawk", FsrFrameGen::kMihawk}, {"blend", "blend", -1}, {"repeat", "repeat", -2}};
     std::printf("%-12s %10s %12s %10s\n", "method", "PSNR dB", "moving dB", "GPU ms");   // (then flow / motion / interpolation ms)
     for (const Method& m : methods) {
         if (!only.empty() && only.find(std::string(",") + m.key + ",") == std::string::npos) continue;
@@ -151,7 +128,7 @@ int main(int argc, char** argv) {
         if (m.interp >= 0) { fg = std::make_unique<FsrFrameGen>(ctx, shaderDir); fg->setInterpolator(m.interp); }
         int pair = 0;
         FILE* genOut = genFile.empty() ? nullptr : std::fopen(genFile.c_str(), "wb");
-        if (mult > 2 && m.interp >= 0 && m.interp != FsrFrameGen::kVeyAmux && m.interp != FsrFrameGen::kMihawk) continue;   // (only VeyAmux makes 3x / 4x)
+        if (mult > 2 && m.interp >= 0 && m.interp != FsrFrameGen::kVeyAmoox && m.interp != FsrFrameGen::kMihawk) continue;   // (only VeyAmoox makes 3x / 4x)
         const size_t N = size_t(mult);
         for (size_t k = 0; k + N < seq.size(); k += N, ++pair) {
             // the game shows frame k+N; the in-between frames should look like k+1 .. k+N-1
@@ -199,7 +176,7 @@ int main(int argc, char** argv) {
             if (!dump.empty() && pair == warm + 4) {
                 std::string n = m.name; for (char& c : n) if (c == ' ' || c == '.') c = '_';
                 writePpm(dump + "/gen_" + n + ".ppm", gens[0].data(), W, H);
-                if (m.interp == FsrFrameGen::kFsr || (mult > 2 && m.interp == FsrFrameGen::kVeyAmux)) writePpm(dump + "/truth.ppm", seq[k + 1].data(), W, H);
+                if (m.interp == FsrFrameGen::kFsr || (mult > 2 && m.interp == FsrFrameGen::kVeyAmoox)) writePpm(dump + "/truth.ppm", seq[k + 1].data(), W, H);
             }
         }
         if (genOut) std::fclose(genOut);

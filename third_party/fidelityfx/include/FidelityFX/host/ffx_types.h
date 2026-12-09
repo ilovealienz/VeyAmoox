@@ -77,7 +77,7 @@
 #define FFX_API __declspec(dllexport)
 #endif // #if defined (FFX_GCC)
 
-#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 * 256)  // VeyAmux Linux: doubled for 4-byte wchar_t
+#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 * 256)  // VeyAmoox Linux: doubled for 4-byte wchar_t
 
 /// Maximum supported number of simultaneously bound SRVs.
 ///
@@ -102,7 +102,7 @@
 /// Maximum number of queued frames in the backend
 ///
 /// @ingroup Defines
-#define FFX_MAX_QUEUED_FRAMES (8)  // VeyAmux Linux: was 4
+#define FFX_MAX_QUEUED_FRAMES (8)  // VeyAmoox Linux: was 4
 
 /// Maximum number of resources per effect context
 ///

@@ -1,10 +1,10 @@
-// VeyAmux for Linux: Retro TV look "CRT-Lottes": crt-lottes.slang (libretro/slang-shaders 04d615b, preset
+// VeyAmoox for Linux: Retro TV look "CRT-Lottes": crt-lottes.slang (libretro/slang-shaders 04d615b, preset
 // crt/crt-lottes.slangp) with its default parameters, as a compute shader. Original header:
 //
 //     PUBLIC DOMAIN CRT STYLED SCAN-LINE SHADER
 //       by Timothy Lottes
 //
-// VeyAmux changes: see LxRetroCommon.hlsli (compute shader, simulated lines, linear light in and out).
+// VeyAmoox changes: see LxRetroCommon.hlsli (compute shader, simulated lines, linear light in and out).
 #include "LxRetroCommon.hlsli"
 
 static const float hardScan = -8.0, hardPix = -3.0, warpX = 0.031, warpY = 0.041, maskDark = 0.5, maskLight = 1.5;

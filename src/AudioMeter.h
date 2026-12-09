@@ -1,4 +1,4 @@
-// VeyAmux for Linux: a small spectrum meter of the source's sound (what the capture card / file delivers, before
+// VeyAmoox for Linux: a small spectrum meter of the source's sound (what the capture card / file delivers, before
 // volume and mute), so the menu can show whether sound is coming in at all.
 #pragma once
 #include <array>
@@ -7,7 +7,7 @@
 #include <mutex>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 class AudioMeter {
 public:
@@ -32,4 +32,4 @@ private:
     std::chrono::steady_clock::time_point lastSound_{}, lastPush_{}, lastRead_{};
 };
 
-} // namespace veyamux
+} // namespace veyamoox

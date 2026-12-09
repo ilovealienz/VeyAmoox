@@ -13,7 +13,7 @@ extern "C" {
 #include "rnnoise.h"
 }
 
-namespace veyamux {
+namespace veyamoox {
 
 void MicInput::start(const std::string& device, Sink sink) {
     stop();
@@ -36,7 +36,7 @@ void MicInput::loop(std::string device, Sink sink) {
     attr.maxlength = uint32_t(-1);
     attr.fragsize = kBlock * sizeof(float) * 2;   // ~20 ms: little delay, few wake-ups
     int err = 0;
-    pa_simple* s = pa_simple_new(nullptr, "VeyAmux", PA_STREAM_RECORD, device.empty() ? nullptr : device.c_str(), "Microphone",
+    pa_simple* s = pa_simple_new(nullptr, "VeyAmoox", PA_STREAM_RECORD, device.empty() ? nullptr : device.c_str(), "Microphone",
                                  &ss, nullptr, &attr, &err);
     if (!s) {
         std::lock_guard l(m_);
@@ -77,4 +77,4 @@ void MicInput::loop(std::string device, Sink sink) {
     std::fprintf(stderr, "Microphone: off\n");
 }
 
-} // namespace veyamux
+} // namespace veyamoox

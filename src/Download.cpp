@@ -6,7 +6,7 @@
 #include <curl/curl.h>
 #include <unistd.h>
 
-namespace veyamux {
+namespace veyamoox {
 namespace {
 
 struct Sink {
@@ -51,7 +51,7 @@ bool httpsDownload(const QString& url, const QString& path, qint64 maxBytes, con
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
 #endif
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "VeyAmux");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "VeyAmoox");
     curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 20L);
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
@@ -84,4 +84,4 @@ QString fileSha256(const QString& path) {
     return QString::fromLatin1(h.result().toHex());
 }
 
-} // namespace veyamux
+} // namespace veyamoox

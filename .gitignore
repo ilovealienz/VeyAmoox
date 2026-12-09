@@ -1,6 +1,7 @@
 # build output
 /build/
 /dist/
+/result
 /.tools
 *.AppImage
 # editors

@@ -1,14 +1,14 @@
-// VeyAmux for Linux - local stream of the finished picture for an OBS "Browser" source.
+// VeyAmoox for Linux - local stream of the finished picture for an OBS "Browser" source.
 //
 // A tiny HTTP server on 127.0.0.1 (never reachable from other machines):
 //   GET /             the player page (same as the saved browser file)
-//   GET /stream.mjpg  multipart/x-mixed-replace MJPEG: every frame VeyAmux shows (Lossless Scaling frames are made later, in the driver layer), paced like
+//   GET /stream.mjpg  multipart/x-mixed-replace MJPEG: every frame VeyAmoox shows (Lossless Scaling frames are made later, in the driver layer), paced like
 //                     on screen
 //   GET /snapshot.jpg the latest frame
 // The browser file the user saves is a self-contained HTML page pointing at http://127.0.0.1:<port>/stream.mjpg; in OBS
 // it is added as a Browser source with "Local file". Frames are only produced (and read back from the GPU) while at
 // least one viewer is connected. Encoding runs on two worker threads, latest-frame-wins: a slow viewer never slows
-// VeyAmux down, it just gets fewer frames.
+// VeyAmoox down, it just gets fewer frames.
 #pragma once
 #include <QByteArray>
 #include <QImage>

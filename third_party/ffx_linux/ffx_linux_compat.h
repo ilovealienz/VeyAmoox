@@ -1,4 +1,4 @@
-// VeyAmux for Linux: force-included when building the FidelityFX SDK 1.1.4 sources with GCC/Clang.
+// VeyAmoox for Linux: force-included when building the FidelityFX SDK 1.1.4 sources with GCC/Clang.
 // The SDK is written against MSVC; these are the few things MSVC provides implicitly.
 #pragma once
 #ifdef __cplusplus
@@ -41,11 +41,11 @@ template <size_t N> inline int sprintf_s(char (&buf)[N], const char* fmt, ...) {
 }
 #endif
 
-// VeyAmux for Linux: where the FidelityFX Vulkan backend last failed (line in ffx_vk.cpp) and the last failing VkResult,
+// VeyAmoox for Linux: where the FidelityFX Vulkan backend last failed (line in ffx_vk.cpp) and the last failing VkResult,
 // so "FfxErrorCode -2147483635" (FFX_ERROR_BACKEND_API_ERROR) can be shown with its cause.
-int ffxVeyamuxBackendErrorAt(int line);
-void ffxVeyamuxNoteVk(int vkResult);
-const char* ffxVeyamuxLastBackendError();   // "" or e.g. "ffx_vk.cpp:3433, VkResult -1000069000"
+int ffxVeyamooxBackendErrorAt(int line);
+void ffxVeyamooxNoteVk(int vkResult);
+const char* ffxVeyamooxLastBackendError();   // "" or e.g. "ffx_vk.cpp:3433, VkResult -1000069000"
 #ifdef __cplusplus
-template <class R> inline R ffxVeyamuxVk(R r) { if (int(r) != 0) ffxVeyamuxNoteVk(int(r)); return r; }
+template <class R> inline R ffxVeyamooxVk(R r) { if (int(r) != 0) ffxVeyamooxNoteVk(int(r)); return r; }
 #endif

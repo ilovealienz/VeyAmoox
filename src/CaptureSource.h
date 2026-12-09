@@ -1,4 +1,4 @@
-// VeyAmux for Linux - V4L2 capture-card input (UVC HDMI capture dongles, Elgato/AVerMedia/etc. in UVC mode).
+// VeyAmoox for Linux - V4L2 capture-card input (UVC HDMI capture dongles, Elgato/AVerMedia/etc. in UVC mode).
 #pragma once
 #include <atomic>
 #include <chrono>
@@ -16,12 +16,9 @@ struct AVFrame;
 struct AVPacket;
 struct AVBufferRef;
 
-namespace veyamux { class ScreenCastStream; }
-namespace veyamux::demo { class Stream; }
-namespace veyamux { class NetStream; }
-namespace veyamux::retro { class Stream; }
+namespace veyamoox { class ScreenCastStream; }
 
-namespace veyamux {
+namespace veyamoox {
 
 struct CaptureDevice {
     std::string path;   // /dev/videoN
@@ -99,7 +96,7 @@ struct RawFrame {
     std::vector<uint8_t> data;
     int w = 0, h = 0, stride = 0;     // stride in bytes
     bool repeat = false;              // same picture as the previous delivered frame (game slower than the signal)
-    bool reset = false;               // a jump in the timeline (video file seek): temporal passes start over
+    bool reset = false;               // a jump in the timeline (a new source): temporal passes start over
     bool fullRange = false;           // YUV levels 0-255 (the card says so) instead of the usual 16-235
     // Capture cards (V4L2, raw formats): the picture is not copied out of the driver's buffer. `ext` points into it and
     // `hold` keeps it from the driver until the frame is dropped (then it is queued again), so the renderer copies it
@@ -123,21 +120,6 @@ public:
     // mode is ignored then).
     bool open(const std::string& path, const CaptureMode& mode, std::string& error);
     static bool isScreenCast(const std::string& path) { return path.rfind("pipewire:", 0) == 0; }
-    // "demo:30" / "demo:60": the built-in demo scene (DemoSource.h)
-    static bool isDemo(const std::string& path) { return path.rfind("demo:", 0) == 0; }
-    // "ps:<console id>": PlayStation Remote Play (RemotePlay.h)
-    // a game streamed over the network: PlayStation Remote Play ("ps:"), Moonlight ("ml:"), GeForce NOW ("gfn:") or Xbox Cloud ("xc:")
-    static bool isRemotePlay(const std::string& path) {
-        return path.rfind("ps:", 0) == 0 || path.rfind("ml:", 0) == 0 || path.rfind("gfn:", 0) == 0 || path.rfind("xc:", 0) == 0 ||
-               path.rfind("web:", 0) == 0;
-    }
-    // (and "web:<token>": a streaming service's page through the same tab bridge, PlayerBridgeWeb.cpp)
-    static bool isXcloud(const std::string& path) { return path.rfind("xc:", 0) == 0 || path.rfind("web:", 0) == 0; }
-    static bool isWeb(const std::string& path) { return path.rfind("web:", 0) == 0; }
-    static bool isGfn(const std::string& path) { return path.rfind("gfn:", 0) == 0; }
-    static bool isMoonlight(const std::string& path) { return path.rfind("ml:", 0) == 0; }
-    // "retro:": a game in an emulator core (Libretro.h; the game is set with retro::setGame)
-    static bool isRetro(const std::string& path) { return path.rfind("retro:", 0) == 0; }
     void close();
     Result read(std::vector<uint8_t>& rgba, int timeoutMs, std::string& error);
     // Newest frame only; anything older that the driver queued is dropped immediately (lowest latency).
@@ -167,11 +149,6 @@ private:
     bool dequeueNewest(v4l2_buffer& held, std::string& error);
     int fd_ = -1;
     std::unique_ptr<ScreenCastStream> sc_;   // window / screen source
-    std::unique_ptr<demo::Stream> demo_;     // demo scene
-    std::unique_ptr<NetStream> ps_; // PlayStation Remote Play or Moonlight
-    std::unique_ptr<retro::Stream> retro_;   // a game (libretro core)
-    FrameConverter psConv_;                  // its picture as RGBA (software path)
-    int psConvW_ = 0, psConvH_ = 0, psConvFmt_ = -1;
     uint32_t fourcc_ = 0;
     int rawStride_ = 0;
     bool fullRange_ = false;          // the card reports full-range YUV (V4L2 quantization)
@@ -204,4 +181,4 @@ private:
     void probeRgba(const std::vector<uint8_t>& rgba);
 };
 
-} // namespace veyamux
+} // namespace veyamoox

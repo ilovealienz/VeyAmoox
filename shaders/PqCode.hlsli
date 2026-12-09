@@ -1,4 +1,4 @@
-// VeyAmux for Linux: SMPTE ST 2084 (PQ) helpers for the HDR display output.
+// VeyAmoox for Linux: SMPTE ST 2084 (PQ) helpers for the HDR display output.
 // In HDR output mode the finished picture (out8_) holds PQ-coded BT.709 light (8 bits, dithered); Qt draws it into
 // an scRGB swapchain. The OBS / recording / screenshot copies convert it back to SDR with PqCodedToSdr().
 #include "HdrToSdr.hlsli"

@@ -13,7 +13,7 @@
 #include <QDebug>
 #include <chrono>
 
-using namespace veyamux;
+using namespace veyamoox;
 
 LiveVulkan::LiveVulkan(QQuickWindow* window, VkContext* ctx, const QString& shaderDir, QObject* parent)
     : QObject(parent), win_(window), ctx_(ctx), chain_(std::make_unique<EnhanceChain>(*ctx, shaderDir.toStdString())) {
@@ -36,22 +36,9 @@ void LiveVulkan::setStream(int maxHeight, std::function<void(QImage, int)> sink)
     chain_->setStreamMaxHeight(maxHeight);
 }
 
-void LiveVulkan::setRecord(int maxHeight, std::function<void(veyamux::EnhanceChain::RecFrame&&)> sink) {
+void LiveVulkan::setRecord(int maxHeight, std::function<void(veyamoox::EnhanceChain::RecFrame&&)> sink) {
     { std::lock_guard l(sinkM_); recSink_ = std::move(sink); }
     chain_->setRecordMaxHeight(maxHeight);
-}
-
-void LiveVulkan::setCompare(int mode, const QImage& a, const QImage& b) {
-    auto bytes = [](const QImage& img) {
-        std::vector<uint8_t> v;
-        if (img.isNull()) return v;
-        const QImage c = img.convertToFormat(QImage::Format_RGBA8888);
-        v.resize(size_t(c.width()) * c.height() * 4);
-        for (int y = 0; y < c.height(); ++y) std::memcpy(v.data() + size_t(y) * c.width() * 4, c.constScanLine(y), size_t(c.width()) * 4);
-        return v;
-    };
-    if (mode > 0) chain_->setCompareLabels(bytes(a), a.width(), a.height(), bytes(b), b.width(), b.height());
-    chain_->setCompare(mode);
 }
 
 void LiveVulkan::requestScreenshot(std::function<void(QImage)> cb) {
@@ -168,14 +155,13 @@ void LiveVulkan::submit(RawFrame& frame) {
 // A new picture: draw it now. QQuickWindow::update() goes through QWindow::requestUpdate(), which on Wayland waits for
 // the compositor's next frame callback - the picture then waits for the compositor's clock, a varying part of a
 // refresh (jitter), on top of the GUI thread's queue. An UpdateRequest event, posted ahead of other events, makes the
-// render loop draw at once. VEYAMUX_QT_UPDATE=1: the old way, to compare.
-veyamux::GpuTimer::Sums LiveVulkan::gpuSums() const { return chain_ ? chain_->gpuSums() : veyamux::GpuTimer::Sums{}; }
+// render loop draw at once. VEYAMOOX_QT_UPDATE=1: the old way, to compare.
+veyamoox::GpuTimer::Sums LiveVulkan::gpuSums() const { return chain_ ? chain_->gpuSums() : veyamoox::GpuTimer::Sums{}; }
 void LiveVulkan::resetGpuSums() { if (chain_) chain_->resetGpuSums(); }
-veyamux::FsrFrameGen::Parts LiveVulkan::fgParts() const { return chain_ ? chain_->fgParts() : veyamux::FsrFrameGen::Parts{}; }
 
 void LiveVulkan::requestFrame() {
     if (!win_) return;
-    static const bool qtWay = qEnvironmentVariable("VEYAMUX_QT_UPDATE") == "1";
+    static const bool qtWay = qEnvironmentVariable("VEYAMOOX_QT_UPDATE") == "1";
     if (qtWay) { QMetaObject::invokeMethod(win_, "update", Qt::QueuedConnection); return; }
     QCoreApplication::postEvent(win_, new QEvent(QEvent::UpdateRequest), Qt::HighEventPriority);
 }
@@ -222,9 +208,9 @@ void LiveVulkan::onBeforeRendering() {
 
     const auto t0 = std::chrono::steady_clock::now();
     // Where a picture's time goes (ms): capture -> pacer due -> handed to the renderer -> drawing starts, and the gap to
-    // the previous drawing. Kept for the diagnostic report; VEYAMUX_DEBUG_PACE=1 also logs every picture.
+    // the previous drawing. Kept for the diagnostic report; VEYAMOOX_DEBUG_PACE=1 also logs every picture.
     if (isNew && current_.captured.time_since_epoch().count()) {   // (a redraw is not a new picture)
-        static const bool paceLog = qEnvironmentVariableIsSet("VEYAMUX_DEBUG_PACE");
+        static const bool paceLog = qEnvironmentVariableIsSet("VEYAMOOX_DEBUG_PACE");
         auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         const bool paced = current_.due.time_since_epoch().count() != 0;
         PaceSample p;
@@ -240,9 +226,7 @@ void LiveVulkan::onBeforeRendering() {
         pace_.push_back(p);
         while (pace_.size() > 900) pace_.pop_front();
     }
-    if (isNew && current_.captured.time_since_epoch().count())
-        drawnCaptured_ = std::chrono::duration_cast<std::chrono::nanoseconds>(current_.captured.time_since_epoch()).count();
-    if (current_.reset) { chain_->resetHistory(); current_.reset = false; }   // a video file was seeked
+    if (current_.reset) { chain_->resetHistory(); current_.reset = false; }
     LiveInput in;
     switch (current_.fmt) {
     case RawFrame::YUYV: in.fmt = LiveInput::YUYV; break;
@@ -290,7 +274,7 @@ void LiveVulkan::onBeforeRendering() {
     const ImageRes& real = chain_->liveDisplay();
     const auto tEnd = std::chrono::steady_clock::now();
     lastMs_ = std::chrono::duration<double, std::milli>(tEnd - t0).count();
-    // Time inside VeyAmux: from the capture driver's timestamp to the moment the frame's GPU work is queued, plus the
+    // Time inside VeyAmoox: from the capture driver's timestamp to the moment the frame's GPU work is queued, plus the
     // measured GPU time - i.e. until the picture is ready for the display (scan-out and the card's own delay excluded).
     {
         std::lock_guard l(m_);
@@ -309,7 +293,7 @@ void LiveVulkan::onBeforeRendering() {
     seenGen_ = chain_->liveGeneration();
     ++seq_;
     const uint64_t realHandle = uint64_t(reinterpret_cast<uintptr_t>(real.image));
-    if (qEnvironmentVariableIsSet("VEYAMUX_DEBUG_FG")) {
+    if (qEnvironmentVariableIsSet("VEYAMOOX_DEBUG_FG")) {
         static int real = 0;
         ++real;
         if (real % 10 == 0) qInfo("LiveVulkan: %d frames, GPU %.3f ms, CPU %.2f ms, capture interval %.1f ms, output %ux%u%s%s", real,
@@ -357,9 +341,6 @@ void LiveVulkan::publish(uint64_t handle, int w, int h, bool recreated, bool new
 }
 
 
-bool LiveVulkan::countersAvailable() const { return chain_->countersAvailable(); }
-bool LiveVulkan::setCountersEnabled(bool on) { return chain_->setCountersEnabled(on); }
-std::vector<veyamux::GpuCounters::Value> LiveVulkan::counterValues() const { return chain_->counterValues(); }
 void LiveVulkan::setFsr4Dir(const QString& dir) { chain_->setFsr4Dir(dir.toStdString()); }
 bool LiveVulkan::fsr4Fp8Supported(QString* why) const {
     std::string w;

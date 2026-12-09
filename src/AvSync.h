@@ -1,4 +1,4 @@
-// VeyAmux for Linux: measures how far the sound is from the picture, with an A/V sync test clip played on the source
+// VeyAmoox for Linux: measures how far the sound is from the picture, with an A/V sync test clip played on the source
 // (a white flash with a beep, about once a second; any "AV sync test" video). It sees the pictures as they are put on
 // screen and the sound as it is heard (the times recordings use), finds each flash and each beep, pairs them and takes
 // the median gap. A positive offset: the sound comes after the picture.
@@ -9,7 +9,7 @@
 #include <mutex>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 class AvSync {
 public:
@@ -38,4 +38,4 @@ private:
     double pendMs_ = 0;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

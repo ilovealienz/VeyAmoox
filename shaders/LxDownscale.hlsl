@@ -1,4 +1,4 @@
-// VeyAmux for Linux: area downscale of the finished RGBA8 picture for the OBS browser stream (or a plain copy when the
+// VeyAmoox for Linux: area downscale of the finished RGBA8 picture for the OBS browser stream (or a plain copy when the
 // sizes match). Averages a grid of bilinear taps covering each output pixel's footprint.
 #include "PqCode.hlsli"
 cbuffer DownParams : register(b0) { uint srcW; uint srcH; uint dstW; uint dstH; uint pqIn; uint p0; uint p1; uint p2; };   // pqIn: HDR output mode

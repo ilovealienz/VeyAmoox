@@ -1,4 +1,4 @@
-// VeyAmux for Linux: one level of the coarse-to-fine Lucas-Kanade motion estimator behind AMD FSR 3.1 upscaling.
+// VeyAmoox for Linux: one level of the coarse-to-fine Lucas-Kanade motion estimator behind AMD FSR 3.1 upscaling.
 // A temporal upscaler needs sub-pixel motion for every pixel; video has no engine motion vectors and FidelityFX optical
 // flow is whole-pixel (and blind for the first frames after a reset). Per level: start from the coarser level's vector
 // (doubled) and run a few regularised Lucas-Kanade iterations over a 7x7 Gaussian window. Where the window has no

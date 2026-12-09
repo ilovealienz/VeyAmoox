@@ -1,4 +1,4 @@
-// VeyAmux for Linux: spatial denoiser - non-local means (Buades, Coll, Morel 2005) on the linear working image.
+// VeyAmoox for Linux: spatial denoiser - non-local means (Buades, Coll, Morel 2005) on the linear working image.
 // Every pixel becomes a weighted average of the pixels in its 7x7 neighbourhood whose 3x3 surroundings look alike, so
 // edges and repeated texture are kept while noise (film grain, dither, sensor/compression noise) averages out.
 // Works in a perceptual domain (sqrt of linear light) where noise is roughly uniform across brightness; patch

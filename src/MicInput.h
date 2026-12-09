@@ -1,4 +1,4 @@
-// VeyAmux for Linux: the microphone for recordings, the replay and the live stream (a commentary track).
+// VeyAmoox for Linux: the microphone for recordings, the replay and the live stream (a commentary track).
 //
 // Read with PulseAudio's simple API (PipeWire's pulse server too) as 48 kHz mono float in 10 ms blocks, the size
 // RNNoise works in. Noise suppression is RNNoise (Xiph, BSD-3, third_party/rnnoise): it keeps the voice and takes away
@@ -12,7 +12,7 @@
 #include <string>
 #include <thread>
 
-namespace veyamux {
+namespace veyamoox {
 
 class MicInput {
 public:
@@ -40,4 +40,4 @@ private:
     std::string error_, device_;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

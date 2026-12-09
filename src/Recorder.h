@@ -1,4 +1,4 @@
-// VeyAmux for Linux: instant replay and recording.
+// VeyAmoox for Linux: instant replay and recording.
 //
 // One encoder session runs while instant replay or a recording is on. Video arrives as NV12 (converted on the GPU
 // in the live path, by swscale for files) and is encoded in hardware through VA-API (HEVC, then H.264), or with
@@ -25,7 +25,7 @@ struct AVPacket;
 struct AVFrame;
 struct SwsContext;
 
-namespace veyamux {
+namespace veyamoox {
 
 class Recorder {
 public:
@@ -37,6 +37,10 @@ public:
 
     // Replay buffer on/off and its length (seconds). Turning it off frees the buffer.
     void setReplay(bool on, int seconds);
+    // codec: 0 H.265, 1 H.264, 2 AV1 (each falls back to the next one the GPU has); quality: 0 low, 1 medium, 2 high;
+    // mkv: finished recordings and replays as MKV instead of MP4. Codec and quality apply from the next encoder start.
+    void setPreferences(int codec, int quality, bool mkv) { codecPref_ = codec; qualityPref_ = quality; mkvPref_ = mkv; }
+    bool mkv() const { return mkvPref_.load(); }
     bool replayOn() const { return replayOn_.load(); }
     // Recording to a file (MP4). startRecording returns false with a message if the file cannot be opened later on
     // the worker; errors are reported through onMessage.
@@ -45,20 +49,14 @@ public:
     // A recording is written as fragmented MP4 (it survives a crash or a full disk). Once it ends, it is copied, in the
     // background and without encoding again, into an ordinary MP4 with its index at the front, which every player and
     // editor seeks in; "recording-saved" comes after that. finishFile does the same for a file left by a recording that
-    // was cut off (VeyAmux closed or crashed): "recording-repaired:<path>" or an error.
+    // was cut off (VeyAmoox closed or crashed): "recording-repaired:<path>" or an error.
     void finishFile(const std::string& path);
-    static bool remuxToIndexed(const std::string& path, std::string& err);
+    static bool remuxToIndexed(const std::string& path, std::string& err, bool mkv = false);
     bool recording() const { return recording_.load(); }
     // Writes the replay buffer to an MP4 file in the background. Returns false if there is nothing to save yet.
     bool saveReplay(const std::string& path);
-    bool active() const { return replayOn_.load() || recording_.load() || streaming_.load(); }
+    bool active() const { return replayOn_.load() || recording_.load(); }
 
-    // Live stream over RTMP(S) (Twitch, YouTube, ...): H.264 at kbps (constant bit rate). While streaming, replay and
-    // recordings use the same H.264 encoder. Not while a recording runs with another encoder setting.
-    void startStream(const std::string& url, int kbps);
-    void stopStream();
-    bool streaming() const { return streaming_.load(); }
-    double streamSeconds() const;
 
     // Input (any thread). NV12: Y plane w*h, then interleaved UV w*h/2, tightly packed. Even w/h.
     void pushVideo(std::vector<uint8_t>&& nv12, int w, int h, Clock::time_point t);
@@ -67,7 +65,7 @@ public:
     // 'hold' keeps the memory until the encoder is done with it.
     void pushVideoDirect(const uint8_t* map, int pitch, int fd, size_t size, int w, int h, Clock::time_point t, std::shared_ptr<void> hold);
     bool directUsed() const { return directUsed_.load(); }
-    // Converts RGBA (sRGB) to NV12 on the CPU first (file playback path).
+    // Converts RGBA (sRGB) to NV12 on the CPU first (the software UI, without the Vulkan path).
     void pushRgba(const uint8_t* rgba, int w, int h, int stride, int maxHeight, Clock::time_point t);
     // 48 kHz interleaved stereo s16; t = when the first sample was heard/captured.
     void pushAudio(const int16_t* samples, int frames, Clock::time_point t);
@@ -89,7 +87,6 @@ private:
     struct Params;                   // codec parameters of one encoder session (shared with background savers)
     struct Pkt { AVPacket* p = nullptr; bool video = false; bool key = false; double sec = 0; uint64_t gen = 0; };
     struct Mux;
-    struct StreamOut;
 
     void worker();
     bool openVideo(int w, int h, std::string& err);
@@ -142,14 +139,8 @@ private:
     std::atomic<bool> directUsed_{false};
     bool mapDirect(Job& j, AVFrame*& hw);
     std::unique_ptr<Mux> rec_;
-    std::unique_ptr<StreamOut> stream_;
-    std::atomic<bool> streaming_{false};
-    std::string streamUrl_;
-    bool streamStartPending_ = false, streamStopPending_ = false;
-    bool wantH264_ = false;          // encoder preferences (worker): H.264 for RTMP, fixed bit rate
-    int targetKbps_ = 0;
-    Clock::time_point streamStart_{};
-    std::atomic<double> streamSec_{0};
+    std::atomic<int> codecPref_{0}, qualityPref_{1};
+    std::atomic<bool> mkvPref_{false};
     void closeVideoEncoder();
     Clock::time_point recStart_{};
     std::atomic<double> recSec_{0};
@@ -166,4 +157,4 @@ private:
     std::atomic<bool> busySaving_{false};
 };
 
-} // namespace veyamux
+} // namespace veyamoox

@@ -101,7 +101,7 @@ void ObsStream::broadcast(quint64 seq, QByteArray jpeg) {
     if (seq <= lastSent_ || seq < firstSeq_ || !running()) return;   // a newer frame went out, or it is from before a stop
     lastSent_ = seq;
     lastJpeg_ = jpeg;
-    const QByteArray head = "--veyamuxframe\r\nContent-Type: image/jpeg\r\nContent-Length: " + QByteArray::number(jpeg.size()) + "\r\n\r\n";
+    const QByteArray head = "--veyamooxframe\r\nContent-Type: image/jpeg\r\nContent-Length: " + QByteArray::number(jpeg.size()) + "\r\n\r\n";
     for (auto& s : streams_) {
         if (!s || s->state() != QAbstractSocket::ConnectedState) continue;
         if (s->bytesToWrite() > kMaxBacklog) continue;
@@ -153,7 +153,7 @@ void ObsStream::onReadyRead(QTcpSocket* s) {
             return;
         }
     }
-    if (path == "/" || path == "/index.html") { reply("200 OK", "text/html; charset=utf-8", pageHtml("stream.mjpg", "VeyAmux")); return; }
+    if (path == "/" || path == "/index.html") { reply("200 OK", "text/html; charset=utf-8", pageHtml("stream.mjpg", "VeyAmoox")); return; }
     if (path == "/ping") { reply("200 OK", "text/plain", "ok\n", true); return; }
     if (path == "/snapshot.jpg") {
         if (lastJpeg_.isEmpty()) reply("503 Service Unavailable", "text/plain", "no picture yet\n");
@@ -163,12 +163,12 @@ void ObsStream::onReadyRead(QTcpSocket* s) {
     if (path == "/stream.mjpg") {
         streams_.erase(std::remove_if(streams_.begin(), streams_.end(), [](const QPointer<QTcpSocket>& p) { return p.isNull(); }), streams_.end());
         if (streams_.size() >= kMaxViewers) { reply("503 Service Unavailable", "text/plain", "too many viewers\n"); return; }
-        s->write("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=veyamuxframe\r\nCache-Control: no-store\r\n"
+        s->write("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=veyamooxframe\r\nCache-Control: no-store\r\n"
                  "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
         s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
         streams_.push_back(s);
         if (!lastJpeg_.isEmpty()) {   // show the current picture right away
-            s->write("--veyamuxframe\r\nContent-Type: image/jpeg\r\nContent-Length: " + QByteArray::number(lastJpeg_.size()) + "\r\n\r\n");
+            s->write("--veyamooxframe\r\nContent-Type: image/jpeg\r\nContent-Length: " + QByteArray::number(lastJpeg_.size()) + "\r\n\r\n");
             s->write(lastJpeg_);
             s->write("\r\n");
         }
@@ -188,7 +188,7 @@ void ObsStream::onReadyRead(QTcpSocket* s) {
 
 QByteArray ObsStream::pageHtml(const QString& streamUrl, const QString& title) {
     // The picture fills the browser source (letterboxed, transparent around it). Nothing else is ever drawn - this page
-    // ends up in the stream. A ping every 1.5 s notices when VeyAmux is closed and reconnects when it is back.
+    // ends up in the stream. A ping every 1.5 s notices when VeyAmoox is closed and reconnects when it is back.
     const QString html = QStringLiteral(R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><title>%1</title>
 <style>

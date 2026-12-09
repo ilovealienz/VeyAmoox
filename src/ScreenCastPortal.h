@@ -1,11 +1,11 @@
-// VeyAmux for Linux: the compositor's "share a window or screen" dialog (xdg-desktop-portal ScreenCast over D-Bus).
+// VeyAmoox for Linux: the compositor's "share a window or screen" dialog (xdg-desktop-portal ScreenCast over D-Bus).
 // Hands back a PipeWire remote fd and the node id that ScreenCastStream (ScreenCast.h) reads.
 #pragma once
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
 
-namespace veyamux {
+namespace veyamoox {
 
 // ---- the portal dialog (main thread, asynchronous)
 class ScreenCastPortal : public QObject {
@@ -40,4 +40,4 @@ private:
     uint counter_ = 0;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

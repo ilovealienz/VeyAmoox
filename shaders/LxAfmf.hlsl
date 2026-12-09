@@ -1,4 +1,4 @@
-// VeyAmux for Linux: afmf-linux's frame interpolation, ported to HLSL for comparison with FSR 3.1.6 and VeyAmux's own.
+// VeyAmoox for Linux: afmf-linux's frame interpolation, ported to HLSL for comparison with FSR 3.1.6 and VeyAmoox's own.
 // Based on shaders/afmf_interpolate.comp of afmf-linux 1.3.1 (github.com/serialexperimentslainnnn/afmf-linux),
 // Copyright (c) 2026 Lain, MIT licence. Same logic: the FidelityFX optical flow's block vector (prev = cur + v),
 // interpolated between block centres; both real frames moved half-way and averaged; where they disagree, the current

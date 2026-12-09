@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies the parts of FidelityFX SDK 1.1.4 that VeyAmux uses (optical flow, frame interpolation, FSR 3.1 upscaler, Vulkan backend) and
+# Copies the parts of FidelityFX SDK 1.1.4 that VeyAmoox uses (optical flow, frame interpolation, FSR 3.1 upscaler, Vulkan backend) and
 # applies the Linux patches. Original files are MIT licensed by AMD; LICENSE.txt is copied along.
 # usage: prepare_sdk.sh <fidelityfx-sdk-root> <dest>
 set -euo pipefail
@@ -20,9 +20,9 @@ cp -r "$SRC/src/backends/vk/shaders/frameinterpolation" "$SRC/src/backends/vk/sh
 cp "$SRC/src/backends/shared/ffx_shader_blobs.cpp" "$SRC/src/backends/shared/ffx_shader_blobs.h" "$DST/src/backends/shared/"
 cp "$SRC"/src/backends/shared/blob_accessors/ffx_{frameinterpolation,opticalflow,fsr3upscaler}_shaderblobs.{cpp,h} "$DST/src/backends/shared/blob_accessors/"
 # wchar_t is 4 bytes on Linux (2 on Windows): the private contexts no longer fit the default opaque size.
-sed -i 's/^#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 \* 128)/#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 * 256)  \/\/ VeyAmux Linux: doubled for 4-byte wchar_t/' \
+sed -i 's/^#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 \* 128)/#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 * 256)  \/\/ VeyAmoox Linux: doubled for 4-byte wchar_t/' \
     "$DST/include/FidelityFX/host/ffx_types.h"
-grep -q 'VeyAmux Linux' "$DST/include/FidelityFX/host/ffx_types.h" || { echo "context-size patch failed" >&2; exit 1; }
+grep -q 'VeyAmoox Linux' "$DST/include/FidelityFX/host/ffx_types.h" || { echo "context-size patch failed" >&2; exit 1; }
 
 # Unified-memory GPUs (APUs, software rasterisers) only expose host-visible device-local memory; the SDK skipped those
 # types and failed to allocate. Keep them as a fallback (a non-host-visible type found later still wins).
@@ -32,7 +32,7 @@ p = sys.argv[1]; s = open(p).read()
 old = """            if (requestedProperties == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT && (memProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
                 continue;"""
 new = """            if (requestedProperties == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT && (memProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
-            {   // VeyAmux Linux: keep as fallback for unified-memory devices
+            {   // VeyAmoox Linux: keep as fallback for unified-memory devices
                 if (bestCandidate == UINT32_MAX) { bestCandidate = i; outProperties = memProperties.memoryTypes[i].propertyFlags; }
                 continue;
             }"""
@@ -48,15 +48,15 @@ p = sys.argv[1]; s = open(p).read()
 n = 0
 def fix(m):
     global n; n += 1
-    return m.group(1) + "64);  // VeyAmux Linux: was sizeof(uint32_t)"
+    return m.group(1) + "64);  // VeyAmoox Linux: was sizeof(uint32_t)"
 s = re.sub(r"(uint32_t \w+ArraySize\s*=\s*FFX_ALIGN_UP\(.*?,\s*)sizeof\(uint32_t\)\);", fix, s)
 assert n >= 12, f"alignment patch matched {n} lines"
 old_start = "uint8_t* pMem = (uint8_t*)((BackendContext_VK*)(backendContext + 1));"
 assert old_start in s, "pMem anchor not found"
-s = s.replace(old_start, "uint8_t* pMem = (uint8_t*)FFX_ALIGN_UP((uintptr_t)(backendContext + 1), 64);  // VeyAmux Linux: aligned start")
+s = s.replace(old_start, "uint8_t* pMem = (uint8_t*)FFX_ALIGN_UP((uintptr_t)(backendContext + 1), 64);  // VeyAmoox Linux: aligned start")
 old_ret = "    return FFX_ALIGN_UP(sizeof(BackendContext_VK) + extensionPropArraySize"
 assert old_ret in s, "scratch size anchor not found"
-s = s.replace(old_ret, "    return FFX_ALIGN_UP(64 + sizeof(BackendContext_VK) + extensionPropArraySize  /* VeyAmux Linux: +64 alignment slack */")
+s = s.replace(old_ret, "    return FFX_ALIGN_UP(64 + sizeof(BackendContext_VK) + extensionPropArraySize  /* VeyAmoox Linux: +64 alignment slack */")
 open(p, "w").write(s)
 PY
 
@@ -67,7 +67,7 @@ python3 -I - "$DST/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_compute_op
 import sys
 p = sys.argv[1]; s = open(p).read()
 decl_old = "FFX_GROUPSHARED FfxUInt32 sWaveMin[MaxWaves];"
-decl_new = decl_old + "\n// VeyAmux Linux: partials for subgroups smaller than 32 lanes (up to 64 waves of 1 lane).\nFFX_GROUPSHARED FfxUInt32 sSmallWave[ThreadCount];"
+decl_new = decl_old + "\n// VeyAmoox Linux: partials for subgroups smaller than 32 lanes (up to 64 waves of 1 lane).\nFFX_GROUPSHARED FfxUInt32 sSmallWave[ThreadCount];"
 sad_old = """        FFX_GROUP_MEMORY_BARRIER;
         blockSadSum += sWaveSad[waveId ^ 1];
     }
@@ -77,7 +77,7 @@ sad_new = """        FFX_GROUP_MEMORY_BARRIER;
         blockSadSum += sWaveSad[waveId ^ 1];
     }
     else if (ffxWaveLaneCount() < 32)
-    {   // VeyAmux Linux: generic combination for small subgroups
+    {   // VeyAmoox Linux: generic combination for small subgroups
         FfxUInt32 lanes = ffxWaveLaneCount();
         FfxInt32 waveId = iLocalIndex / FfxInt32(lanes);
         if (ffxWaveIsFirstLane())
@@ -100,7 +100,7 @@ min_old = """        FFX_GROUP_MEMORY_BARRIER;
     }"""
 min_new = min_old + """
     else if (ffxWaveLaneCount() < 32)
-    {   // VeyAmux Linux: generic combination for small subgroups
+    {   // VeyAmoox Linux: generic combination for small subgroups
         FfxUInt32 lanes = ffxWaveLaneCount();
         FfxInt32 waveId = iLocalIndex / FfxInt32(lanes);
         if (ffxWaveIsFirstLane())
@@ -130,7 +130,7 @@ import pathlib, re, sys
 root = pathlib.Path(sys.argv[1]); n = 0
 for f in list(root.rglob("*.h")) + list(root.rglob("*.cpp")):
     s = f.read_text(errors="replace")
-    t = re.sub(r"#define FFX_MAX_QUEUED_FRAMES\s+\(?4\)?", "#define FFX_MAX_QUEUED_FRAMES (8)  // VeyAmux Linux: was 4", s)
+    t = re.sub(r"#define FFX_MAX_QUEUED_FRAMES\s+\(?4\)?", "#define FFX_MAX_QUEUED_FRAMES (8)  // VeyAmoox Linux: was 4", s)
     if t != s:
         f.write_text(t); n += 1
 assert n >= 1, "FFX_MAX_QUEUED_FRAMES not found"

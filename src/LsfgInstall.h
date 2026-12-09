@@ -1,6 +1,6 @@
-// VeyAmux for Linux: installs lsfg-vk 2 when only an older lsfg-vk (1.x) is found.
+// VeyAmoox for Linux: installs lsfg-vk 2 when only an older lsfg-vk (1.x) is found.
 //
-// lsfg-vk is not shipped with VeyAmux (CC BY-NC-ND 4.0). On the user's computer, VeyAmux downloads the official build
+// lsfg-vk is not shipped with VeyAmoox (CC BY-NC-ND 4.0). On the user's computer, VeyAmoox downloads the official build
 // from builds.lsfg-vk.dev, checks it against the SHA-256 below, and unpacks it into ~/.local like lsfg-vk's install
 // guide does (tar -xf lsfg-vk-<version>.tar.xz -C ~/.local). Only archive entries under bin/, lib/ and share/ are
 // accepted. lsfg-vk 1 in the home folder is moved aside first (its layer manifest and library), because the two

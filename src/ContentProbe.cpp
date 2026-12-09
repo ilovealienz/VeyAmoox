@@ -7,7 +7,7 @@
 #include <cmath>
 #include <complex>
 
-namespace veyamux {
+namespace veyamoox {
 namespace {
 using Clock = std::chrono::steady_clock;
 
@@ -322,4 +322,4 @@ ContentProbe::Result ContentProbe::result() const {
     return r;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

@@ -1,11 +1,11 @@
-// VeyAmux for Linux: A/V sync measurement (see AvSync.h).
+// VeyAmoox for Linux: A/V sync measurement (see AvSync.h).
 #include "AvSync.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
-namespace veyamux {
+namespace veyamoox {
 
 static constexpr int kRate = 48000, kBlock = 240;   // 5 ms
 
@@ -104,4 +104,4 @@ AvSync::Result AvSync::finish() {
     return r;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

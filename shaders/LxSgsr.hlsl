@@ -1,7 +1,7 @@
-// VeyAmux for Linux: Snapdragon Game Super Resolution 1 (SGSR 1, Qualcomm, BSD-3-Clause) as a compute shader.
+// VeyAmoox for Linux: Snapdragon Game Super Resolution 1 (SGSR 1, Qualcomm, BSD-3-Clause) as a compute shader.
 // Single pass, edge-adaptive spatial upscaler: a bilinear base with a Lanczos-2-shaped correction along edges, from
 // 12 neighbouring samples (third_party/sgsr/sgsr1_mobile.h, unmodified; the edge-direction variant is used).
-// VeyAmux's working image is linear light and may exceed 1 (HDR); SGSR expects a perceptual 0..1 signal, so every
+// VeyAmoox's working image is linear light and may exceed 1 (HDR); SGSR expects a perceptual 0..1 signal, so every
 // sample is taken as sqrt (close to gamma 2) and the result squared back, and the final clamp to 1 becomes a clamp to
 // 0 so HDR highlights survive (SGSR clamps the correction to the 4 nearest samples anyway).
 cbuffer SgsrParams : register(b0) { uint srcW; uint srcH; uint dstW; uint dstH; };

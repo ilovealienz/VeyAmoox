@@ -1,4 +1,4 @@
-// VeyAmux for Linux: the finished picture -> the exact pixel size it covers in the window, so Qt draws it 1:1.
+// VeyAmoox for Linux: the finished picture -> the exact pixel size it covers in the window, so Qt draws it 1:1.
 // Before, Qt stretched the chain's output (source size x the chosen factor) to the window with one bilinear sample:
 // soft when enlarging, and when shrinking (2x of 1080p in a 1440p window) it skipped source pixels, so thin lines and
 // text crawled. Same approach as Veyra-NRVideo 2.2.0's presentation scaling (docs/PRESENT_SCALING_2026-11-18.md):

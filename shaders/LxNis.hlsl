@@ -1,6 +1,6 @@
-// VeyAmux for Linux: NVIDIA Image Scaling (NIS) 1.0.x scaler (MIT, NVIDIAGameWorks/NVIDIAImageScaling) on VeyAmux's
+// VeyAmoox for Linux: NVIDIA Image Scaling (NIS) 1.0.x scaler (MIT, NVIDIAGameWorks/NVIDIAImageScaling) on VeyAmoox's
 // linear working image. NIS_HDR_MODE_LINEAR: NIS detects edges on a perceptual version internally and writes linear.
-// Bindings follow VeyAmux's universal layout (t = 0.., u = 16.., b = 32, s1 = linear clamp).
+// Bindings follow VeyAmoox's universal layout (t = 0.., u = 16.., b = 32, s1 = linear clamp).
 #define NIS_HLSL 1
 #define NIS_SCALER 1
 #define NIS_HDR_MODE 1

@@ -1,4 +1,4 @@
-// Retro TV looks: veyamux-look-test <shaderDir> <out dir>
+// Retro TV looks: veyamoox-look-test <shaderDir> <out dir>
 // Draws a made-up 320x240 pixel-art picture, shown as a capture card would send it (scaled up to 1280x960), through
 // Retro TV's five looks at 240 lines to 1920x1440, writes each as <out dir>/look-<n>.ppm, and checks that every look
 // draws a picture with its scanlines / grid (rows that differ) and about the source's brightness.
@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
-using namespace veyamux;
+using namespace veyamoox;
 
 int main(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: %s <shaderDir> <out dir>\n", argv[0]); return 2; }

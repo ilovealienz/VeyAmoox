@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors (https://github.com/DosukaSOL/PushFPS).
-// Ported into Veyra on 2026-11-19 from PushFPS shaders/PushHudLockCompose.hlsl (commit 3be641ca); taken into VeyAmux for
-// Linux on 2026-11-20 from Veyra-NRVideo 2.2.0 shaders/HudLockCompose.hlsl and adapted to VeyAmux's bindings.
+// Ported into Veyra on 2026-11-19 from PushFPS shaders/PushHudLockCompose.hlsl (commit 3be641ca); taken into VeyAmoox for
+// Linux on 2026-11-20 from Veyra-NRVideo 2.2.0 shaders/HudLockCompose.hlsl and adapted to VeyAmoox's bindings.
 // HUD lock, step 2: a generated frame takes its locked pixels from the real frame. A pixel is locked when it has been
 // still for about a second itself and it, or a neighbour that is just as still, has an edge: the inside of a thin
 // stroke and the pixel beside an edge belong to the overlay too. A pixel that moves is never locked.

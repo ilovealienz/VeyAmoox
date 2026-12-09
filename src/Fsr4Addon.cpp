@@ -18,7 +18,7 @@ constexpr const char* kUrl = "https://github.com/8BiTw0LF/VeyAmux-FSR4/releases/
 constexpr const char* kSha256 = "ca930ac7b08abb71ef21046e4a0839541cd867f2eb77e68f05fe78186e320223";
 constexpr qint64 kMaxBytes = 64ll * 1024 * 1024;
 
-QString baseDir() { return QDir::homePath() + "/.local/share/VeyAmux/fsr4"; }
+QString baseDir() { return QDir::homePath() + "/.local/share/VeyAmoox/fsr4"; }
 
 // every file the manifest lists, with the right SHA-256; full = hash them (install), else only check they exist
 bool matchesManifest(const QString& dir, bool full, QString* error = nullptr) {
@@ -26,13 +26,13 @@ bool matchesManifest(const QString& dir, bool full, QString* error = nullptr) {
     if (!mf.open(QIODevice::ReadOnly)) { if (error) *error = "manifest.json is missing"; return false; }
     const QJsonObject m = QJsonDocument::fromJson(mf.readAll()).object();
     const QJsonObject files = m.value("files").toObject();
-    if (m.value("name").toString() != "veyamux-fsr4" || files.isEmpty()) { if (error) *error = "not a VeyAmux FSR 4 add-on"; return false; }
+    if (m.value("name").toString() != "veyamux-fsr4" || files.isEmpty()) { if (error) *error = "not a VeyAmoox FSR 4 add-on"; return false; }
     for (auto it = files.begin(); it != files.end(); ++it) {
         const QString f = it.key();
         if (f.contains('/') || f.startsWith('.')) { if (error) *error = "unexpected file " + f; return false; }
         const QString p = dir + "/" + f;
         if (!QFileInfo::exists(p)) { if (error) *error = f + " is missing"; return false; }
-        if (full && veyamux::fileSha256(p) != it.value().toString()) { if (error) *error = f + " does not match its checksum"; return false; }
+        if (full && veyamoox::fileSha256(p) != it.value().toString()) { if (error) *error = f + " does not match its checksum"; return false; }
     }
     return true;
 }
@@ -40,7 +40,7 @@ bool matchesManifest(const QString& dir, bool full, QString* error = nullptr) {
 } // namespace
 
 QString installedDir() {
-    const QString env = qEnvironmentVariable("VEYAMUX_FSR4_DIR");
+    const QString env = qEnvironmentVariable("VEYAMOOX_FSR4_DIR");
     if (!env.isEmpty()) return QFileInfo::exists(env + "/manifest.json") ? env : QString();
     const QString dir = baseDir() + "/" + kVersion;
     return matchesManifest(dir, false) ? dir : QString();
@@ -55,11 +55,11 @@ InstallResult install(const std::function<void(int)>& progress) {
     if (!tmp.isValid()) { r.message = "Cannot create a temporary folder"; return r; }
     const QString archive = tmp.filePath("veyamux-fsr4.tar.gz");
     QString error;
-    if (!veyamux::httpsDownload(QString::fromLatin1(kUrl), archive, kMaxBytes, progress, error)) {
+    if (!veyamoox::httpsDownload(QString::fromLatin1(kUrl), archive, kMaxBytes, progress, error)) {
         r.message = "Download failed (" + QString(kUrl) + "): " + error;
         return r;
     }
-    if (veyamux::fileSha256(archive) != QLatin1String(kSha256)) {
+    if (veyamoox::fileSha256(archive) != QLatin1String(kSha256)) {
         r.message = "The downloaded file does not match the expected checksum, so it was not installed";
         return r;
     }

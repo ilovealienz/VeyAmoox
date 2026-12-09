@@ -8,7 +8,7 @@
 #include <fstream>
 #include <set>
 
-namespace veyamux {
+namespace veyamoox {
 
 namespace {
 
@@ -77,8 +77,8 @@ const LayoutDef kPost{{{T(3), VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE}, {T(6), VK_DESCR
                        {B(0), VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER}}};
 
 bool fileExists(const std::string& p) { std::ifstream f(p); return bool(f); }
-bool fp8Emulated() { const char* e = std::getenv("VEYAMUX_FSR4_FP8"); return e && std::strcmp(e, "emulate") == 0; }
-bool fp8Off() { const char* e = std::getenv("VEYAMUX_FSR4_FP8"); return e && std::strcmp(e, "0") == 0; }
+bool fp8Emulated() { const char* e = std::getenv("VEYAMOOX_FSR4_FP8"); return e && std::strcmp(e, "emulate") == 0; }
+bool fp8Off() { const char* e = std::getenv("VEYAMOOX_FSR4_FP8"); return e && std::strcmp(e, "0") == 0; }
 
 bool covers(const LayoutDef& l, const std::set<uint32_t>& used) {
     for (uint32_t u : used) {
@@ -167,7 +167,7 @@ void Fsr4Upscaler::setDir(const std::string& dir) {
 
 bool Fsr4Upscaler::wantFp8() {
     if (!fp8Allowed_) { fp8Why_ = "INT8 chosen"; return false; }
-    if (fp8Off()) { fp8Why_ = "VEYAMUX_FSR4_FP8=0"; return false; }
+    if (fp8Off()) { fp8Why_ = "VEYAMOOX_FSR4_FP8=0"; return false; }
     if (fp8Failed_) return false;   // fp8Why_ says why
     if (!fileExists(dir_ + "/fp8_2160_pre.spv")) { fp8Why_ = "this FSR 4 add-on has no FP8 shaders"; return false; }
     std::string why;
@@ -274,7 +274,7 @@ bool Fsr4Upscaler::load(int preset, int res, bool fp8, std::string& error) {
     auto make = [&](const std::string& file, VkPipelineLayout pl, const LayoutDef& def, VkPipeline& out) {
         const auto spv = readWords(dir_ + "/" + file);
         if (spv.empty()) { error = "FSR 4: missing " + file; return false; }
-        if (!covers(def, bindingsOf(spv))) { error = "FSR 4: " + file + " uses bindings VeyAmux does not provide"; return false; }
+        if (!covers(def, bindingsOf(spv))) { error = "FSR 4: " + file + " uses bindings VeyAmoox does not provide"; return false; }
         VkShaderModule m = module(file, error);
         if (!m) return false;
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
@@ -558,4 +558,4 @@ void Fsr4Upscaler::recordFp8(VkCommandBuffer cb, const VkDescriptorSet* sets, ui
     barrier();
 }
 
-} // namespace veyamux
+} // namespace veyamoox

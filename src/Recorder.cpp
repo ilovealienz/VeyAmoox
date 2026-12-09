@@ -1,4 +1,4 @@
-// VeyAmux for Linux: instant replay and recording (see Recorder.h).
+// VeyAmoox for Linux: instant replay and recording (see Recorder.h).
 #include <pthread.h>
 #include "Recorder.h"
 
@@ -19,7 +19,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-namespace veyamux {
+namespace veyamoox {
 
 namespace {
 constexpr AVRational kVideoTb{1, 90000};
@@ -40,11 +40,10 @@ struct Recorder::Mux {
     int vi = -1, ai = -1;
     int64_t offV = -1;   // in kVideoTb
     bool ok = false;
-    std::string failure;   // the first write error (a full disk, a lost connection); empty while all is well
+    std::string failure;   // the first write error (a full disk); empty while all is well
 
-    bool flv = false;
     bool open(const std::string& path, const Params& par, bool fragmented, std::string& err, const char* format = "mp4") {
-        flv = std::strcmp(format, "flv") == 0;
+        const bool mp4 = std::strcmp(format, "mp4") == 0;
         int e = avformat_alloc_output_context2(&oc, nullptr, format, path.c_str());
         if (e < 0 || !oc) { err = averr(e); return false; }
         // a recording's fragments reach the disk as they are made (about every second), so a crash or a full disk
@@ -52,7 +51,7 @@ struct Recorder::Mux {
         if (fragmented) { oc->max_interleave_delta = 500000; oc->flags |= AVFMT_FLAG_FLUSH_PACKETS; }
         AVStream* vs = avformat_new_stream(oc, nullptr);
         avcodec_parameters_copy(vs->codecpar, par.v);
-        if (vs->codecpar->codec_id == AV_CODEC_ID_HEVC && !flv) vs->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');
+        if (vs->codecpar->codec_id == AV_CODEC_ID_HEVC && mp4) vs->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');
         else vs->codecpar->codec_tag = 0;
         vs->time_base = kVideoTb;
         vi = vs->index;
@@ -63,20 +62,17 @@ struct Recorder::Mux {
             as->time_base = kAudioTb;
             ai = as->index;
         }
-        AVDictionary* io = nullptr;
-        if (flv) av_dict_set(&io, "rw_timeout", "5000000", 0);   // a dead connection fails after 5 s instead of hanging
-        e = avio_open2(&oc->pb, path.c_str(), AVIO_FLAG_WRITE, nullptr, &io);
-        av_dict_free(&io);
+        e = avio_open2(&oc->pb, path.c_str(), AVIO_FLAG_WRITE, nullptr, nullptr);
         if (e < 0) { err = averr(e); close(); return false; }
         AVDictionary* o = nullptr;
-        if (!flv) av_dict_set(&o, "movflags", fragmented ? "+frag_keyframe+empty_moov+default_base_moof" : "+faststart", 0);
+        if (mp4) av_dict_set(&o, "movflags", fragmented ? "+frag_keyframe+empty_moov+default_base_moof" : "+faststart", 0);
         e = avformat_write_header(oc, &o);
         av_dict_free(&o);
         if (e < 0) { err = averr(e); close(); return false; }
         ok = true;
         return true;
     }
-    // Takes a reference of p (p itself is left untouched). False when writing failed (stream: connection lost).
+    // Takes a reference of p (p itself is left untouched). False when writing failed.
     bool write(const AVPacket* p, bool video, bool key) {
         if (!ok) return false;
         if (offV < 0) {
@@ -118,79 +114,7 @@ struct Recorder::Mux {
     ~Mux() { close(); }
 };
 
-// The live stream: packets are handed to a sender thread (network writes can block); if it falls more than ~5 s
-// behind, the backlog is dropped and sending resumes at the next key frame.
-struct Recorder::StreamOut {
-    Recorder* r = nullptr;
-    std::string url;
-    std::shared_ptr<Params> par;
-    std::thread t;
-    std::mutex m;
-    std::condition_variable cv;
-    std::deque<std::pair<AVPacket*, bool>> q;   // packet, video
-    bool quit = false, waitingKey = true;
-    std::atomic<bool> failed{false};
-
-    void run() {
-        Mux mux;
-        std::string err;
-        if (!mux.open(url, *par, false, err, "flv")) {
-            failed = true;
-            r->message("Stream: could not connect (" + err + ")", true);
-            return;
-        }
-        r->message("stream-started", false);
-        for (;;) {
-            std::pair<AVPacket*, bool> p{nullptr, false};
-            {
-                std::unique_lock l(m);
-                cv.wait(l, [this] { return quit || !q.empty(); });
-                if (q.empty()) break;
-                p = q.front();
-                q.pop_front();
-            }
-            const bool ok = mux.write(p.first, p.second, (p.first->flags & AV_PKT_FLAG_KEY) != 0);
-            av_packet_free(&p.first);
-            if (!ok) { failed = true; r->message("Stream: connection lost", true); break; }
-        }
-        mux.close();
-    }
-    void push(const AVPacket* p, bool video) {
-        std::lock_guard l(m);
-        if (q.size() > 600) {   // ~5 s behind
-            for (auto& x : q) av_packet_free(&x.first);
-            q.clear();
-            waitingKey = true;
-        }
-        if (waitingKey) {
-            if (!video || !(p->flags & AV_PKT_FLAG_KEY)) return;
-            waitingKey = false;
-        }
-        if (AVPacket* c = av_packet_clone(p)) { q.emplace_back(c, video); cv.notify_one(); }
-    }
-    ~StreamOut() {
-        { std::lock_guard l(m); quit = true; }
-        cv.notify_all();
-        if (t.joinable()) t.join();
-        for (auto& x : q) av_packet_free(&x.first);
-    }
-};
-
 Recorder::Recorder() { thread_ = std::thread([this] { pthread_setname_np(pthread_self(), "vx-encode"); worker(); }); }
-
-void Recorder::startStream(const std::string& url, int kbps) {
-    { std::lock_guard l(qm_); streamUrl_ = url; targetKbps_ = std::clamp(kbps, 1000, 50000); streamStartPending_ = true; streamStopPending_ = false; }
-    streaming_ = true;
-    qcv_.notify_all();
-}
-
-void Recorder::stopStream() {
-    { std::lock_guard l(qm_); streamStopPending_ = true; streamStartPending_ = false; }
-    streaming_ = false;
-    qcv_.notify_all();
-}
-
-double Recorder::streamSeconds() const { return streamSec_.load(); }
 
 void Recorder::closeVideoEncoder() {
     if (!venc_) return;
@@ -374,50 +298,6 @@ void Recorder::worker() {
             if (quit_ && queue_.empty() && !have) stop = true;
         }
         if (stop && rec_) finishRecording();
-        bool sStart = false, sStop = false;
-        {
-            std::lock_guard l(qm_);
-            if (streamStopPending_ || quit_) { sStop = true; streamStopPending_ = false; }
-            if (streamStartPending_) { sStart = true; }
-        }
-        if (sStop && stream_) {
-            stream_.reset();
-            wantH264_ = false;
-            message("stream-stopped", false);
-        }
-        if (stream_ && stream_->failed.load()) {   // connection failed or lost
-            stream_.reset();
-            streaming_ = false;
-            wantH264_ = false;
-        }
-        if (sStart) {
-            wantH264_ = true;
-            const bool ready = venc_ && encName_.find("hevc") == std::string::npos && venc_->bit_rate == int64_t(targetKbps_) * 1000;
-            if (venc_ && !ready) {
-                if (rec_) {   // the open recording uses another encoder setting
-                    { std::lock_guard l(qm_); streamStartPending_ = false; }
-                    streaming_ = false;
-                    wantH264_ = false;
-                    message("Stop the recording before starting a stream", true);
-                } else {
-                    closeVideoEncoder();   // reopened with H.264 at the stream bit rate on the next frame
-                }
-            } else if (ready) {
-                { std::lock_guard l(qm_); streamStartPending_ = false; }
-                std::shared_ptr<Params> par;
-                { std::lock_guard l(ringM_); par = params_; }
-                auto so = std::make_unique<StreamOut>();
-                so->r = this;
-                { std::lock_guard l(qm_); so->url = streamUrl_; }
-                so->par = par;
-                StreamOut* raw = so.get();
-                so->t = std::thread([raw] { pthread_setname_np(pthread_self(), "vx-stream"); raw->run(); });
-                stream_ = std::move(so);
-                streamStart_ = Clock::now();
-                forceKey_ = true;
-            }
-        }
-        if (stream_) streamSec_ = std::chrono::duration<double>(Clock::now() - streamStart_).count();
         if (start) {
             std::shared_ptr<Params> par;
             { std::lock_guard l(ringM_); par = params_; }
@@ -480,20 +360,21 @@ bool Recorder::toNv12(Job& j) {
 
 bool Recorder::openVideo(int w, int h, std::string& err) {
     if (!t0_.time_since_epoch().count()) t0_ = Clock::now() - std::chrono::seconds(2);
-    const bool forceSw = std::getenv("VEYAMUX_REC_SOFTWARE") != nullptr;
+    const bool forceSw = std::getenv("VEYAMOOX_REC_SOFTWARE") != nullptr;
     const double mpix = double(w) * h / 1e6;
     // VA-API (AMD, Intel), then NVENC (NVIDIA: it takes NV12 from memory, no VA-API device), then the CPU
     struct Try { const char* name; bool hw; bool nvenc; };
-    const Try tries[] = {{"hevc_vaapi", true, false}, {"h264_vaapi", true, false}, {"hevc_nvenc", false, true}, {"h264_nvenc", false, true},
+    const Try tries[] = {{"av1_vaapi", true, false}, {"av1_nvenc", false, true}, {"hevc_vaapi", true, false}, {"h264_vaapi", true, false}, {"hevc_nvenc", false, true}, {"h264_nvenc", false, true},
                          {"libx264", false, false}};
     for (const Try& t : tries) {
         if ((t.hw || t.nvenc) && forceSw) continue;
-        if (wantH264_ && std::strstr(t.name, "hevc")) continue;   // RTMP: H.264
-        if (!t.hw && !t.nvenc && h > 1440 && !std::getenv("VEYAMUX_REC_SOFTWARE")) continue;   // too slow on the CPU above 1440p
+        if (codecPref_.load() != 2 && std::strstr(t.name, "av1")) continue;   // AV1 only when chosen
+        if (codecPref_.load() == 1 && std::strstr(t.name, "hevc")) continue;
+        if (!t.hw && !t.nvenc && h > 1440 && !std::getenv("VEYAMOOX_REC_SOFTWARE")) continue;   // too slow on the CPU above 1440p
         const AVCodec* codec = avcodec_find_encoder_by_name(t.name);
         if (!codec) continue;
         if (t.hw && !hwDevice_) {
-            const char* dev = std::getenv("VEYAMUX_VAAPI_DEVICE");
+            const char* dev = std::getenv("VEYAMOOX_VAAPI_DEVICE");
             if (av_hwdevice_ctx_create(&hwDevice_, AV_HWDEVICE_TYPE_VAAPI, dev, nullptr, 0) < 0) { hwDevice_ = nullptr; continue; }
         }
         AVCodecContext* c = avcodec_alloc_context3(codec);
@@ -508,14 +389,11 @@ bool Recorder::openVideo(int w, int h, std::string& err) {
         c->color_primaries = AVCOL_PRI_BT709;
         c->color_trc = AVCOL_TRC_BT709;
         c->colorspace = AVCOL_SPC_BT709;
-        const bool hevc = std::strstr(t.name, "hevc") != nullptr;
-        c->bit_rate = int64_t(std::clamp(mpix * (hevc ? 10.0 : 14.0), 4.0, 80.0) * 1e6);   // ~20 Mbit/s HEVC at 1080p60
+        const bool hevc = std::strstr(t.name, "hevc") != nullptr || std::strstr(t.name, "av1") != nullptr;
+        const double q = qualityPref_.load() == 0 ? 0.6 : qualityPref_.load() == 2 ? 1.6 : 1.0;
+        c->bit_rate = int64_t(std::clamp(mpix * (hevc ? 10.0 : 14.0), 4.0, 80.0) * q * 1e6);   // ~20 Mbit/s HEVC at 1080p60 (medium)
         c->rc_max_rate = c->bit_rate * 3 / 2;
         c->rc_buffer_size = int(c->bit_rate);
-        if (targetKbps_ > 0 && wantH264_) {   // live stream: constant bit rate
-            c->bit_rate = c->rc_max_rate = int64_t(targetKbps_) * 1000;
-            c->rc_buffer_size = int(c->bit_rate * 2);
-        }
         AVBufferRef* frames = nullptr;
         if (t.hw) {
             frames = av_hwframe_ctx_alloc(hwDevice_);
@@ -531,7 +409,7 @@ bool Recorder::openVideo(int w, int h, std::string& err) {
             c->pix_fmt = AV_PIX_FMT_NV12;
             av_opt_set(c->priv_data, "preset", "p4", 0);
             av_opt_set(c->priv_data, "tune", "ll", 0);
-            av_opt_set(c->priv_data, "rc", targetKbps_ > 0 && wantH264_ ? "cbr" : "vbr", 0);
+            av_opt_set(c->priv_data, "rc", "vbr", 0);
             av_opt_set_int(c->priv_data, "delay", 0, 0);
         } else {
             c->pix_fmt = AV_PIX_FMT_NV12;
@@ -623,7 +501,7 @@ void Recorder::finishRecording() {
     std::lock_guard l(saverM_);
     runSaver([this, file] {
         std::string e;
-        if (!remuxToIndexed(file, e)) std::fprintf(stderr, "Recorder: %s kept as fragmented MP4 (%s)\n", file.c_str(), e.c_str());
+        if (!remuxToIndexed(file, e, mkvPref_.load())) std::fprintf(stderr, "Recorder: %s kept as fragmented MP4 (%s)\n", file.c_str(), e.c_str());
         message("recording-saved", false);
     });
 }
@@ -647,15 +525,17 @@ void Recorder::runSaver(std::function<void()> work) {
     savers_.push_back({std::thread([work = std::move(work), done] { work(); done->store(true); }), done});
 }
 
-bool Recorder::remuxToIndexed(const std::string& path, std::string& err) {
+bool Recorder::remuxToIndexed(const std::string& path, std::string& err, bool mkv) {
     AVFormatContext* in = nullptr;
     int e = avformat_open_input(&in, path.c_str(), nullptr, nullptr);
     if (e < 0) { err = averr(e); return false; }
     if ((e = avformat_find_stream_info(in, nullptr)) < 0) { err = averr(e); avformat_close_input(&in); return false; }
     const std::string tmp = path + ".part";
+    // MKV: the same packets into <name>.mkv, and the fragmented MP4 is removed
+    const std::string dest = mkv && path.size() > 4 && path.compare(path.size() - 4, 4, ".mp4") == 0 ? path.substr(0, path.size() - 4) + ".mkv" : path;
     AVFormatContext* out = nullptr;
-    avformat_alloc_output_context2(&out, nullptr, "mp4", tmp.c_str());
-    if (!out) { err = "no MP4 muxer"; avformat_close_input(&in); return false; }
+    avformat_alloc_output_context2(&out, nullptr, mkv ? "matroska" : "mp4", tmp.c_str());
+    if (!out) { err = "no output muxer"; avformat_close_input(&in); return false; }
     std::vector<int> map(in->nb_streams, -1);
     for (unsigned i = 0; i < in->nb_streams; ++i) {
         const AVCodecParameters* cp = in->streams[i]->codecpar;
@@ -670,7 +550,7 @@ bool Recorder::remuxToIndexed(const std::string& path, std::string& err) {
     int64_t packets = 0;
     if (ok && (e = avio_open(&out->pb, tmp.c_str(), AVIO_FLAG_WRITE)) < 0) { err = averr(e); ok = false; }
     AVDictionary* o = nullptr;
-    av_dict_set(&o, "movflags", "+faststart", 0);
+    if (!mkv) av_dict_set(&o, "movflags", "+faststart", 0);
     if (ok && (e = avformat_write_header(out, &o)) < 0) { err = averr(e); ok = false; }
     av_dict_free(&o);
     AVPacket* p = av_packet_alloc();
@@ -692,7 +572,8 @@ bool Recorder::remuxToIndexed(const std::string& path, std::string& err) {
     avformat_free_context(out);
     avformat_close_input(&in);
     if (!ok) { std::remove(tmp.c_str()); return false; }
-    if (std::rename(tmp.c_str(), path.c_str()) != 0) { err = std::strerror(errno); std::remove(tmp.c_str()); return false; }
+    if (std::rename(tmp.c_str(), dest.c_str()) != 0) { err = std::strerror(errno); std::remove(tmp.c_str()); return false; }
+    if (dest != path) std::remove(path.c_str());
     return true;
 }
 
@@ -700,7 +581,6 @@ void Recorder::encodeVideo(Job& j) {
     if (venc_ && (j.w != vw_ || j.h != vh_)) {
         // The picture size changed: a recording cannot continue in the same file, the replay restarts.
         if (rec_) finishRecording();
-        if (stream_) { stream_.reset(); streaming_ = false; wantH264_ = false; message("Stream stopped: the picture size changed", true); }
         closeVideoEncoder();
     }
     if (!venc_) {
@@ -801,7 +681,6 @@ void Recorder::drainAudio() {
 void Recorder::deliver(AVPacket* p, bool video) {
     const bool key = (p->flags & AV_PKT_FLAG_KEY) != 0;
     if (rec_ && !rec_->write(p, video, key)) finishRecording();   // the disk is full or gone: stop and say so
-    if (stream_ && !stream_->failed.load()) stream_->push(p, video);
     if (replayOn_.load()) {
         Pkt k;
         k.p = p; k.video = video; k.key = key; k.gen = video ? gen_ : 0;
@@ -859,7 +738,8 @@ bool Recorder::saveReplay(const std::string& path) {
     runSaver([this, path, par, copy = std::move(copy)]() mutable {
         Mux m;
         std::string err;
-        bool ok = m.open(path, *par, false, err);
+        const bool mkv = path.size() > 4 && path.compare(path.size() - 4, 4, ".mkv") == 0;
+        bool ok = m.open(path, *par, false, err, mkv ? "matroska" : "mp4");
         for (auto& k : copy) {
             if (ok && !m.write(k.p, k.video, k.key)) ok = false;
             av_packet_free(&k.p);
@@ -871,4 +751,4 @@ bool Recorder::saveReplay(const std::string& path) {
     return true;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

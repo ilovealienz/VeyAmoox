@@ -1,4 +1,4 @@
-// VeyAmux for Linux: spectrum meter (see AudioMeter.h). Mono mix, Hann window, 1024-point FFT every 512 samples
+// VeyAmoox for Linux: spectrum meter (see AudioMeter.h). Mono mix, Hann window, 1024-point FFT every 512 samples
 // (~94 analyses per second at 48 kHz); band level = loudest bin in the band, shown in dB from -66 to -6 dBFS.
 #include "AudioMeter.h"
 
@@ -6,7 +6,7 @@
 #include <cmath>
 #include <complex>
 
-namespace veyamux {
+namespace veyamoox {
 
 namespace {
 constexpr double kRate = 48000.0;
@@ -94,4 +94,4 @@ bool AudioMeter::active() {
     return std::chrono::steady_clock::now() - lastSound_ < std::chrono::milliseconds(500);
 }
 
-} // namespace veyamux
+} // namespace veyamoox

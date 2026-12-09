@@ -1,4 +1,4 @@
-// VeyAmux for Linux - GPU enhancement chain built from the original Veyra (Windows) HLSL shaders (compiled to SPIR-V).
+// VeyAmoox for Linux - GPU enhancement chain built from the original Veyra (Windows) HLSL shaders (compiled to SPIR-V).
 //   RGBA8 -> RgbToLinear -> [AaLuma+AaFxaa] -> [SGSR, NIS, AMD FSR 3.1 or AMD FSR 4 upscale] -> [Sharpen/Grade] -> ScaleBlit(sRGB encode) -> RGBA8
 #pragma once
 #include <chrono>
@@ -10,21 +10,19 @@
 #include "FsrFrameGen.h"
 #include "MotionEstimator.h"
 #include "GpuTimer.h"
-#include "GpuCounters.h"
 #include <array>
 #include "VkContext.h"
 #include <map>
 #include <string>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 // Frame generation modes. Both are applied by the separately installed lsfg-vk Vulkan layer (Lossless Scaling) on
-// VeyAmux's window after VeyAmux has shown its frame, so the chain itself does nothing for them. Values 1 and 4 were
+// VeyAmoox's window after VeyAmoox has shown its frame, so the chain itself does nothing for them. Values 1 and 4 were
 // in-app frame generation (AMD FSR 3.1, later RIFE) and are read as LsfgFixed.
-// Lossless Scaling 2x / 3x (lsfg-vk), or AMD FSR 3.1 frame generation inside VeyAmux (free, live capture only)
-// Afmf: the afmf-linux Vulkan layer (an open-source AFMF-like frame generation, installed by the user; test builds)
-enum class FrameGenMode { Off = 0, LsfgFixed = 2, LsfgFixed3 = 3, FsrFree = 5, Afmf = 6, VeyAmux = 7 };   // 7: VeyAmux's own (2x-4x)
+// Lossless Scaling 2x / 3x (lsfg-vk), or AMD FSR 3.1 frame generation inside VeyAmoox (free, live capture only)
+enum class FrameGenMode { Off = 0, LsfgFixed = 2, LsfgFixed3 = 3, FsrFree = 5, VeyAmoox = 7 };   // 7: VeyAmoox's own (2x-4x)
 // Denoisers (run first, on the source-size linear image, before FXAA/upscaling/sharpening).
 enum class Denoise { Off = 0, Spatial = 1, Temporal = 2, Both = 3 };
 // Upscaling method used when scale > 1. AmdFsr3 falls back to SGSR if FidelityFX cannot run.
@@ -41,7 +39,7 @@ struct EnhanceSettings {
     float scale = 1.0f;       // output scale factor (>=1)
     Upscaler upscaler = Upscaler::Sgsr;
     bool fxaa = false;
-    bool fsr4Int8 = false;    // FSR 4 on the INT8 network even where the FP8 one (matrix units) can run (benchmark)
+    bool fsr4Int8 = false;    // FSR 4 on the INT8 network even where the FP8 one (matrix units) can run (tests)
     bool deflicker = false;   // anti-flicker: calms pixels that flicker between frames (LxDeflicker)
     // FSR 3.1 at the native size (scale 1): AMD's "native AA", i.e. temporal anti-aliasing
     bool fsrNativeAa() const { return enabled && (upscaler == Upscaler::AmdFsr3 || upscaler == Upscaler::AmdFsr4) && scale <= 1.001f && !retroTv && !pixelPerfect; }
@@ -56,7 +54,7 @@ struct EnhanceSettings {
     // resampled to it (LxFit, Catmull-Rom) so Qt draws it 1:1 instead of stretching it bilinearly
     int fitW = 0, fitH = 0;
     bool hudLock = false;     // FSR frame generation: still HUD pixels in generated frames come from the real frame   // live with frame generation: re-time a locked game's unevenly shown pictures (MediaEngine)
-    int fxaaQuality = 1;      // 0 medium, 1 high, 2 ultra (VeyAmux AaFxaa3/4/5; SMAA medium / high / ultra)
+    int fxaaQuality = 1;      // 0 medium, 1 high, 2 ultra (VeyAmoox AaFxaa3/4/5; SMAA medium / high / ultra)
     bool smaa = false;        // anti-aliasing with SMAA 1x instead of FXAA (when fxaa is on)
     // Colour effects (Veyra's ColorDetail): fine texture, midtone clarity, dehaze; -1..1, 0 = off
     float texture = 0.0f, clarity = 0.0f, dehaze = 0.0f;
@@ -67,10 +65,10 @@ struct EnhanceSettings {
     float saturation = 1.0f;
     FrameGenMode frameGen = FrameGenMode::Off;
     // The in-between frames of FSR frame generation (FsrFrameGen::Interp): 0 FSR 3.1.6, 1 afmf-linux's interpolation,
-    // 2 VeyAmux's own (VeyAmux Debug; the benchmark measures each)
+    // 2 VeyAmoox's own (debug builds)
     int fgInterp = 0;
     int fgMult = 2;
-    int fgNeural = 1;   // VeyAmux's own: 0 alone, 1 with MihawkGen's network beside it, 2 MihawkGen's network alone (default 1 since 2.5.1)   // frames shown per real one with VeyAmux's own interpolation: 2, 3, 4 (test builds)
+    int fgNeural = 1;   // VeyAmoox's own: 0 alone, 1 with MihawkGen's network beside it, 2 MihawkGen's network alone (default 1 since 2.5.1)   // frames shown per real one with VeyAmoox's own interpolation: 2, 3, 4 (test builds)
     // "Retro TV": CRT-Geom (curved CRT, scanlines, aperture grille) as the last picture stage, at the output size.
     // Like frame generation it does not depend on the "Enhance" switch. retroLines: simulated lines (0 = the source's).
     bool retroTv = false;
@@ -87,10 +85,10 @@ struct EnhanceSettings {
     // Frame generation is independent of the "Enhance" switch (that one only covers upscale/AA/sharpen/grade).
     bool lsfgFg() const { return frameGen == FrameGenMode::LsfgFixed || frameGen == FrameGenMode::LsfgFixed3; }
     bool fgPaused = false;    // ~120 Hz capture: no generated frames
-    // frame generation inside VeyAmux (FSR 3.1.6's, or VeyAmux's own: the same path, another interpolation)
-    bool fsrFg() const { return (frameGen == FrameGenMode::FsrFree || frameGen == FrameGenMode::VeyAmux) && !fgPaused; }
-    // frames shown per real one by it (VeyAmux's own: 2-4)
-    int inAppMult() const { return frameGen == FrameGenMode::VeyAmux ? fgMult : 2; }
+    // frame generation inside VeyAmoox (FSR 3.1.6's, or VeyAmoox's own: the same path, another interpolation)
+    bool fsrFg() const { return (frameGen == FrameGenMode::FsrFree || frameGen == FrameGenMode::VeyAmoox) && !fgPaused; }
+    // frames shown per real one by it (VeyAmoox's own: 2-4)
+    int inAppMult() const { return frameGen == FrameGenMode::VeyAmoox ? fgMult : 2; }
 
     bool isIdentity() const {
         return !retroTv && !pixelPerfect && (!enabled || (scale <= 1.001f && !fxaa && !deflicker && upscaler != Upscaler::AmdFsr3 &&
@@ -130,7 +128,7 @@ public:
     // and the real one half a frame later (recordShowReal).
     const ImageRes& liveDisplay() const { return fgActive_ ? disp_ : out8_; }
     bool fgShowRealPending() const { return fgActive_ && fgRealPending_; }
-    // frames shown per real one now (2 = one generated; 3, 4 with VeyAmux's own); the caller spaces them evenly and
+    // frames shown per real one now (2 = one generated; 3, 4 with VeyAmoox's own); the caller spaces them evenly and
     // calls recordShowReal() for each after the first, the last being the real frame
     int fgFramesPerReal() const { return fgActive_ ? 2 + fgExtraN_ : 2; }
     // at most this many frames per real one (the display's refresh over the source's frame rate)
@@ -141,13 +139,9 @@ public:
     float gpuMs() const { return timer_.totalMs(); }
     std::array<float, GpuTimer::kStages> gpuStageMs() const { return timer_.stageMs(); }
     GpuTimer::Sums gpuSums() const { return timer_.sums(); }
-    void resetGpuSums() { timer_.resetSums(); counters_.reset(); if (fg_) fg_->resetPartSums(); }
+    void resetGpuSums() { timer_.resetSums(); if (fg_) fg_->resetPartSums(); }
     // frame generation's parts (optical flow, motion, interpolation), ms per frame since resetGpuSums()
     FsrFrameGen::Parts fgParts() const { return fg_ ? fg_->partSums() : FsrFrameGen::Parts{}; }
-    // VeyAmux Debug: hardware counters (VK_KHR_performance_query)
-    bool countersAvailable() const { return counters_.available(); }
-    bool setCountersEnabled(bool on) { return counters_.setEnabled(on); }
-    std::vector<GpuCounters::Value> counterValues() const { return counters_.values(); }
     std::string upError() const { return upError_; }
     FsrUpscaler* upscaler() { return fsrUp_.get(); }   // test hook
     // AMD FSR 4: the add-on's folder (empty = not installed); whether this GPU can run it
@@ -181,15 +175,9 @@ public:
     bool recordDmabufPossible() const { return ctx_.caps().dmabufExport; }
     void setRecordMaxHeight(int h) { recMaxH_ = h; }
     // the recording (and the replay) also gets frame generation's in-between frames, at their own times between the
-    // real ones, so it is as smooth as the screen (VeyAmux's own interpolation; not with a comparison clip)
+    // real ones, so it is as smooth as the screen (VeyAmoox's own interpolation)
     void setRecordFg(bool on) { recFg_ = on; }
     void pollRecord(std::vector<RecFrame>& out);
-    // Comparison clips (live path, while recording): the recorded picture is the original next to VeyAmux's.
-    // mode 0 off, 1 split, 2 side by side, 3 vertical 1080x1920, 4 reveal (a sweeping line). Labels: RGBA8 pictures
-    // (sRGB, straight alpha) drawn over the clip; empty = none. Any thread.
-    void setCompare(int mode) { cmpMode_ = mode; cmpStart_ = std::chrono::steady_clock::now(); }
-    int compareMode() const { return cmpMode_.load(); }
-    void setCompareLabels(std::vector<uint8_t> a, int aw, int ah, std::vector<uint8_t> b, int bw, int bh);
     // Screenshot (live path): the next displayed image is copied at full size; pollScreenshot() returns it once.
     void requestScreenshot() { shotWanted_ = true; }
     bool pollScreenshot(StreamFrame& out);
@@ -224,14 +212,6 @@ private:
     std::chrono::steady_clock::time_point recRealT_{};   // the last real frame given to the recording
     uint64_t recSeq_ = 0;
     void recordRec(VkCommandBuffer cb, const ImageRes& src, std::chrono::steady_clock::time_point t, bool keepSize = false);
-    std::atomic<int> cmpMode_{0};
-    std::atomic<std::chrono::steady_clock::time_point> cmpStart_{};
-    std::mutex cmpM_;
-    struct Label { std::vector<uint8_t> rgba; int w = 0, h = 0; };
-    Label cmpLabNew_[2];
-    bool cmpLabDirty_ = false;
-    ImageRes cmp_, cmpLab_[2];
-    const ImageRes* recordCompare(int mode);
     StreamSlot shot_;
     std::atomic<bool> shotWanted_{false};
     void recordShot(VkCommandBuffer cb, const ImageRes& src);
@@ -295,7 +275,6 @@ private:
     // denoisers
     std::unique_ptr<MotionEstimator> nrMotion_;
     GpuTimer timer_;
-    GpuCounters counters_;   // VeyAmux Debug: hardware counters around the live work (when switched on)
     ImageRes nrOut_, nrHist_[2];
     int nrCur_ = 0;
     bool nrHistory_ = false;          // the temporal denoiser has a previous result of this sequence
@@ -326,4 +305,4 @@ private:
     std::vector<Retired> retired_;   // old output images stay alive until Qt has dropped its texture wrapper
 };
 
-} // namespace veyamux
+} // namespace veyamoox

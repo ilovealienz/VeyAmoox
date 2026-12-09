@@ -1,4 +1,4 @@
-// VeyAmux for Linux: keeps fine detail in generated frames (last pass of FSR frame generation).
+// VeyAmoox for Linux: keeps fine detail in generated frames (last pass of FSR frame generation).
 // Frame interpolation averages the previous and the current frame, each moved half-way along the motion. Where the two
 // do not line up exactly - fine, aliased detail far away in games, foliage, noise - the average is a smear. Real and
 // generated frames then alternate sharp / blurry many times a second, which reads as strong flicker while panning.

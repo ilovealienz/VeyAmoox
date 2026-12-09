@@ -1,4 +1,4 @@
-// Upscaling check: veyamux-upscale-test <shaderDir> <in.rgba> <w> <h> <frames> <out.rgba> <sgsr|fsr|nis|crt|crt480|crt0|pp|ppWxH> [scale] [motionSign]
+// Upscaling check: veyamoox-upscale-test <shaderDir> <in.rgba> <w> <h> <frames> <out.rgba> <sgsr|fsr|nis|crt|crt480|crt0|pp|ppWxH> [scale] [motionSign]
 // Runs the full enhancement chain (EnhanceChain::process) frame by frame and writes every upscaled frame.
 #include "EnhanceChain.h"
 #include <chrono>
@@ -6,12 +6,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-using namespace veyamux;
+using namespace veyamoox;
 int main(int argc, char** argv) {
     if (argc < 8) { std::fprintf(stderr, "usage: %s <shaderDir> <in.rgba> <w> <h> <frames> <out.rgba> <sgsr|fsr|nis|crt|crt480|crt0|pp|ppWxH> [scale] [sign]\n", argv[0]); return 2; }
     const int W = atoi(argv[3]), H = atoi(argv[4]), N = atoi(argv[5]);
     const bool fsr = std::strcmp(argv[7], "fsr") == 0;
-    if (argc > 9) setenv("VEYAMUX_FSR_UP_SIGN", argv[9], 1);   // read when the upscaler is created
+    if (argc > 9) setenv("VEYAMOOX_FSR_UP_SIGN", argv[9], 1);   // read when the upscaler is created
     VkContext ctx; std::string err;
     if (!ctx.init(err)) { std::fprintf(stderr, "vk: %s\n", err.c_str()); return 1; }
     std::printf("GPU: %s\n", ctx.deviceName().c_str());
@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[7], "fsr4") == 0 || std::strcmp(argv[7], "fsr4i8") == 0) {   // fsr4i8: the INT8 network only
         s.upscaler = Upscaler::AmdFsr4;
         s.fsr4Int8 = argv[7][4] != 0;
-        chain.setFsr4Dir(std::getenv("VEYAMUX_FSR4_DIR") ? std::getenv("VEYAMUX_FSR4_DIR") : "");
+        chain.setFsr4Dir(std::getenv("VEYAMOOX_FSR4_DIR") ? std::getenv("VEYAMOOX_FSR4_DIR") : "");
     }
     else s.upscaler = fsr ? Upscaler::AmdFsr3 : (std::strcmp(argv[7], "nis") == 0 ? Upscaler::Nis : Upscaler::Sgsr);
     // "crt" / "crt480" / "crt0": Retro TV (CRT-Geom) with 240 / 480 / source lines
@@ -32,24 +32,17 @@ int main(int argc, char** argv) {
         s.pixelPerfect = true;
         if (std::sscanf(argv[7] + 2, "%dx%d", &s.gridW, &s.gridH) == 2) s.pixelGrid = 1;
     }
-    if (const char* aa = std::getenv("VEYAMUX_TEST_AA")) {   // "fxaa,q" or "smaa,q" (q 0..2)
+    if (const char* aa = std::getenv("VEYAMOOX_TEST_AA")) {   // "fxaa,q" or "smaa,q" (q 0..2)
         s.fxaa = true; s.smaa = std::strncmp(aa, "smaa", 4) == 0;
         if (const char* c = std::strchr(aa, ',')) s.fxaaQuality = std::atoi(c + 1);
     }
-    if (const char* c = std::getenv("VEYAMUX_TEST_COMPARE")) {   // comparison clip layout 1..4, with two test labels
-        chain.setCompare(std::atoi(c));
-        std::vector<uint8_t> a(160 * 40 * 4), b(200 * 40 * 4);
-        for (size_t i = 0; i < a.size(); i += 4) { a[i] = 20; a[i + 1] = 20; a[i + 2] = 20; a[i + 3] = 200; }
-        for (size_t i = 0; i < b.size(); i += 4) { b[i] = 255; b[i + 1] = 120; b[i + 2] = 60; b[i + 3] = 230; }
-        chain.setCompareLabels(a, 160, 40, b, 200, 40);
-    }
-    if (const char* d = std::getenv("VEYAMUX_TEST_DETAIL"))   // "texture,clarity,dehaze" in -1..1
+    if (const char* d = std::getenv("VEYAMOOX_TEST_DETAIL"))   // "texture,clarity,dehaze" in -1..1
         std::sscanf(d, "%f,%f,%f", &s.texture, &s.clarity, &s.dehaze);
-    if (const char* nr = std::getenv("VEYAMUX_TEST_NR")) {   // "mode,strength": 1 spatial, 2 temporal, 3 both
+    if (const char* nr = std::getenv("VEYAMOOX_TEST_NR")) {   // "mode,strength": 1 spatial, 2 temporal, 3 both
         int m = 0, k = 1; std::sscanf(nr, "%d,%d", &m, &k);
         s.denoise = Denoise(m); s.denoiseStrength = k;
     }
-    if (const char* sh = std::getenv("VEYAMUX_TEST_SHARPEN")) s.sharpen = float(atof(sh));
+    if (const char* sh = std::getenv("VEYAMOOX_TEST_SHARPEN")) s.sharpen = float(atof(sh));
     std::vector<uint8_t> frame(size_t(W) * H * 4), out;
     FILE* in = std::fopen(argv[2], "rb"); FILE* fo = std::fopen(argv[6], "wb");
     if (!in || !fo) return 1;
@@ -62,7 +55,7 @@ int main(int argc, char** argv) {
         }
         total += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); ++n;
         std::fwrite(out.data(), 1, out.size(), fo);
-        if (const char* mvPath = std::getenv("VEYAMUX_DUMP_MV")) {   // append the motion field FSR used, every frame
+        if (const char* mvPath = std::getenv("VEYAMOOX_DUMP_MV")) {   // append the motion field FSR used, every frame
             BufferRes b = ctx.createBuffer(VkDeviceSize(W) * H * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
             for (int which = 0; which < 1; ++which) {
                 ctx.beginFrame();

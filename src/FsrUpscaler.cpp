@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 std::mutex& ffxBackendLock() {
     static std::mutex m;
@@ -24,7 +24,7 @@ constexpr size_t kMaxContexts = 2;   // FSR 3.1 upscaler + shared resources
 
 std::string ffxErr(const char* what, FfxErrorCode e) {
     std::string r = std::string(what) + " failed (FfxErrorCode " + std::to_string(int(e)) + ")";
-    if (e == FFX_ERROR_BACKEND_API_ERROR && *ffxVeyamuxLastBackendError()) r += std::string(" at ") + ffxVeyamuxLastBackendError();
+    if (e == FFX_ERROR_BACKEND_API_ERROR && *ffxVeyamooxLastBackendError()) r += std::string(" at ") + ffxVeyamooxLastBackendError();
     return r;
 }
 
@@ -38,7 +38,7 @@ FfxResource wrap(const ImageRes& img, const wchar_t* name, FfxResourceUsage usag
     d.mipCount = 1;
     d.flags = FFX_RESOURCE_FLAGS_NONE;
     d.usage = usage;
-    // VeyAmux images live in GENERAL, which the backend treats as the UAV state (it restores what it was given).
+    // VeyAmoox images live in GENERAL, which the backend treats as the UAV state (it restores what it was given).
     return ffxGetResourceVK(reinterpret_cast<void*>(img.image), d, name, FFX_RESOURCE_STATE_UNORDERED_ACCESS);
 }
 } // namespace
@@ -80,7 +80,7 @@ struct FsrUpscaler::Impl {
 };
 
 FsrUpscaler::FsrUpscaler(VkContext& ctx, std::string shaderDir) : ctx_(ctx), shaderDir_(std::move(shaderDir)) {
-    if (const char* v = std::getenv("VEYAMUX_FSR_UP_SIGN")) motionSign_ = float(std::atof(v));   // test hook
+    if (const char* v = std::getenv("VEYAMOOX_FSR_UP_SIGN")) motionSign_ = float(std::atof(v));   // test hook
 }
 FsrUpscaler::~FsrUpscaler() = default;
 
@@ -107,7 +107,7 @@ bool FsrUpscaler::ensure(uint32_t inW, uint32_t inH, uint32_t outW, uint32_t out
 
     FfxFsr3UpscalerContextDescription ud{};
     ud.backendInterface = s.iface;
-    // Video has no depth: constant "infinitely far" inverted depth; motion comes from VeyAmux's estimator at input size.
+    // Video has no depth: constant "infinitely far" inverted depth; motion comes from VeyAmoox's estimator at input size.
     ud.flags = FFX_FSR3UPSCALER_ENABLE_DEPTH_INVERTED | FFX_FSR3UPSCALER_ENABLE_DEPTH_INFINITE;
     ud.maxRenderSize = {inW, inH};
     ud.maxUpscaleSize = {outW, outH};
@@ -164,7 +164,7 @@ bool FsrUpscaler::record(VkCommandBuffer cb, const ImageRes& input, const ImageR
 
     // 1) motion between the previous input and this one (MotionEstimator: sub-pixel, coarse-to-fine)
     const ImageRes* motion = &s.fixedMv;
-    static const char* constMv = std::getenv("VEYAMUX_FSR_UP_CONSTMV");   // test hook: "x,y[;x,y...]" known motion per frame (cycled)
+    static const char* constMv = std::getenv("VEYAMOOX_FSR_UP_CONSTMV");   // test hook: "x,y[;x,y...]" known motion per frame (cycled)
     if (constMv && !reset) {
         VkClearColorValue v{};
         std::vector<std::pair<float, float>> seq;
@@ -189,21 +189,21 @@ bool FsrUpscaler::record(VkCommandBuffer cb, const ImageRes& input, const ImageR
     // 3) FSR 3.1 upscale
     FfxFsr3UpscalerDispatchDescription d{};
     d.commandList = cl;
-    d.color = wrap(input, L"veyamux_up_color", FFX_RESOURCE_USAGE_READ_ONLY);
-    d.depth = wrap(s.depth, L"veyamux_up_depth", FFX_RESOURCE_USAGE_READ_ONLY);
-    d.motionVectors = wrap(*motion, L"veyamux_up_motion", FFX_RESOURCE_USAGE_READ_ONLY);
+    d.color = wrap(input, L"veyamoox_up_color", FFX_RESOURCE_USAGE_READ_ONLY);
+    d.depth = wrap(s.depth, L"veyamoox_up_depth", FFX_RESOURCE_USAGE_READ_ONLY);
+    d.motionVectors = wrap(*motion, L"veyamoox_up_motion", FFX_RESOURCE_USAGE_READ_ONLY);
     d.dilatedDepth = s.iface.fpGetResource(&s.iface, s.dilDepth);
     d.dilatedMotionVectors = s.iface.fpGetResource(&s.iface, s.dilMv);
     d.reconstructedPrevNearestDepth = s.iface.fpGetResource(&s.iface, s.prevDepth);
-    d.output = wrap(output, L"veyamux_up_output", FFX_RESOURCE_USAGE_UAV);
+    d.output = wrap(output, L"veyamoox_up_output", FFX_RESOURCE_USAGE_UAV);
     d.jitterOffset = {0.0f, 0.0f};             // video frames are not jittered; real motion supplies the sub-pixel offsets
     d.motionVectorScale = {motionSign_, motionSign_};   // vectors are in input pixels (sign: test hook, default +1)
     d.renderSize = {s.inW, s.inH};
     d.upscaleSize = {s.outW, s.outH};
-    static const char* sharpEnv = std::getenv("VEYAMUX_FSR_UP_RCAS");   // test hook: RCAS strength 0..1
+    static const char* sharpEnv = std::getenv("VEYAMOOX_FSR_UP_RCAS");   // test hook: RCAS strength 0..1
     const float rcas = sharpEnv ? float(std::atof(sharpEnv)) : rcas_;
     // AMD's RCAS, the sharpening pass FSR is designed to run with (FSR's accumulated output is soft without it; on
-    // VeyAmux's test clips 0.9 measured best). VeyAmux's own sharpness slider still runs afterwards.
+    // VeyAmoox's test clips 0.9 measured best). VeyAmoox's own sharpness slider still runs afterwards.
     d.enableSharpening = rcas > 0.0f;
     d.sharpness = rcas;
     d.frameTimeDelta = frameTimeMs;
@@ -213,7 +213,7 @@ bool FsrUpscaler::record(VkCommandBuffer cb, const ImageRes& input, const ImageR
     d.cameraFar = 0.1f;
     d.cameraFovAngleVertical = 1.0f;
     d.viewSpaceToMetersFactor = 1.0f;
-    d.flags = std::getenv("VEYAMUX_FSR_UP_DEBUGVIEW") ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;   // test hook
+    d.flags = std::getenv("VEYAMOOX_FSR_UP_DEBUGVIEW") ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;   // test hook
     if (motionSign_ == 0.0f) d.motionVectorScale = {1.0f, 1.0f};
     if (FfxErrorCode e = ffxFsr3UpscalerContextDispatch(&s.up, &d); e != FFX_OK) { error = ffxErr("ffxFsr3UpscalerContextDispatch", e); return false; }
     ctx_.computeBarrier();
@@ -231,4 +231,4 @@ bool FsrUpscaler::debugCopyMotion(VkCommandBuffer cb, VkBuffer dst, int which) {
     return true;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

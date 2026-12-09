@@ -1,4 +1,4 @@
-// VeyAmux for Linux: "Retro TV" - CRT-Geom (curved CRT with scanlines and an aperture-grille mask).
+// VeyAmoox for Linux: "Retro TV" - CRT-Geom (curved CRT with scanlines and an aperture-grille mask).
 //
 // Port of crt-geom as used by ShaderGlass (https://github.com/mausimus/ShaderGlass, preset crt/crt-geom), which imports
 // libretro slang-shaders commit a4f3aeec04fcb2624ec6df5dd17e38f9b575eab9 crt/shaders/crt-geom.slang (preset
@@ -25,12 +25,12 @@
 //     )
 //     This shader variant is pre-configured with screen curvature
 //
-// VeyAmux changes (the picture is the same):
+// VeyAmoox changes (the picture is the same):
 // - Compute shader, one thread per output pixel; the vertex-stage values are computed per pixel.
-// - VeyAmux works in linear light: the source is gamma-encoded (2.2) before crt-geom's own CRTgamma, and the result is
+// - VeyAmoox works in linear light: the source is gamma-encoded (2.2) before crt-geom's own CRTgamma, and the result is
 //   written back as linear light (crt-geom ends with pow(1 / monitorgamma) for a 2.2 display, i.e. the same light).
 // - fwidth() (OVERSAMPLE) comes from the neighbouring output pixel's position, as the rasteriser would compute it.
-// - "Simulated height" (crt-geom's ysize) is set by VeyAmux (240 / 480 lines, or the source). A capture card delivers
+// - "Simulated height" (crt-geom's ysize) is set by VeyAmoox (240 / 480 lines, or the source). A capture card delivers
 //   such a picture scaled up to 1080p, so each simulated line averages the source rows it covers instead of picking one.
 // - Only the default mask pattern (mask_type 1, aperture grille) is included.
 cbuffer CrtParams : register(b0) {

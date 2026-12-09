@@ -1,4 +1,4 @@
-// VeyAmux for Linux: "Find the best signal" in the capture dialog.
+// VeyAmoox for Linux: "Find the best signal" in the capture dialog.
 //
 // A capture card offers many modes, and which one works best depends on the whole machine, not only the card: the
 // USB controller (4K60 uncompressed is close to what USB 3 carries, and some controllers deliver it unevenly), the
@@ -6,7 +6,7 @@
 // (which decodes MJPEG when the graphics card cannot). So instead of guessing from the list, the test plays each
 // sensible mode for a few seconds with the user's own picture settings and measures:
 //   - how many pictures arrive against what the mode promises, how evenly (jitter), pauses and broken pictures;
-//   - the delay inside VeyAmux, the CPU use of the whole program and the GPU time per picture;
+//   - the delay inside VeyAmoox, the CPU use of the whole program and the GPU time per picture;
 //   - for MJPEG: where it is decoded (graphics card or CPU) and how long one picture takes, both ways.
 // From that it names the mode with the least delay, the smoothest, the sharpest, and one recommendation.
 #include "PlayerBridge.h"
@@ -22,7 +22,7 @@
 #include <unistd.h>
 #include <linux/videodev2.h>
 
-using veyamux::CaptureMode;
+using veyamoox::CaptureMode;
 
 namespace {
 
@@ -121,13 +121,12 @@ std::vector<CaptureMode> pickModes(const std::vector<CaptureMode>& all, std::vec
 } // namespace
 
 bool PlayerBridge::startSignalTest(const QString& path, const QString& audioSource) {
-    if (sig_.running || bench_.running) return false;
-    if (path.isEmpty() || veyamux::CaptureSource::isScreenCast(path.toStdString()) || veyamux::CaptureSource::isDemo(path.toStdString())
-        || veyamux::CaptureSource::isRemotePlay(path.toStdString()))
+    if (sig_.running) return false;
+    if (path.isEmpty() || veyamoox::CaptureSource::isScreenCast(path.toStdString()))
         return false;
     sig_ = SigTest{};
     std::vector<int> decodes;
-    const auto modes = pickModes(veyamux::listCaptureModes(path.toStdString()), decodes, std::max(121.0, displayHz() * 1.05));
+    const auto modes = pickModes(veyamoox::listCaptureModes(path.toStdString()), decodes, std::max(121.0, displayHz() * 1.05));
     if (modes.size() < 2) {
         sig_.text = L("This card has only one usable mode: there is nothing to compare.", "Kortet har kun én brugbar tilstand: der er intet at sammenligne.");
         emit signalTestChanged();
@@ -176,8 +175,8 @@ void PlayerBridge::signalTick() {
         if (sig_.tries > 0 && t - sig_.t0 < 1500) return;
         sig_.text = L("Testing %1 of %2: %3", "Tester %1 af %2: %3").arg(sig_.i + 1).arg(sig_.cands.size()).arg(what);
         emit signalTestChanged();
-        sig_.decodeOverride = c.decode == 2 ? veyamux::FrameConverter::kMjpegCpu
-                            : c.decode == 1 ? veyamux::FrameConverter::kMjpegGpu : veyamux::FrameConverter::kMjpegAuto;
+        sig_.decodeOverride = c.decode == 2 ? veyamoox::FrameConverter::kMjpegCpu
+                            : c.decode == 1 ? veyamoox::FrameConverter::kMjpegGpu : veyamoox::FrameConverter::kMjpegAuto;
         const bool ok = startCapture(sig_.path, c.mode, sig_.audio);
         if (!ok) {
             if (++sig_.tries < 3) { sig_.t0 = nowMs(); return; }
@@ -375,7 +374,7 @@ void PlayerBridge::finishSignalTest(bool restore) {
         // back to what was playing; with nothing before, the recommendation stays on (the picture behind the dialog)
         if (sig_.hadCapture) startCapture(sig_.savedDevice, sig_.savedMode, sig_.savedAudio);
         else if (rec) {
-            sig_.decodeOverride = rec->decode == 2 ? veyamux::FrameConverter::kMjpegCpu : veyamux::FrameConverter::kMjpegAuto;
+            sig_.decodeOverride = rec->decode == 2 ? veyamoox::FrameConverter::kMjpegCpu : veyamoox::FrameConverter::kMjpegAuto;
             startCapture(sig_.path, rec->mode, sig_.audio);
             sig_.decodeOverride = -1;
         }
@@ -422,7 +421,7 @@ bool PlayerBridge::useSignalResult(int row) {
     if (sig_.running) { sig_.text.clear(); finishSignalTest(false); }
     const SigRow r = sig_.rows[size_t(row)];
     // MJPEG: the decoding that was measured is kept (automatic = the graphics card when it can)
-    if (isMjpeg(r.mode.fourcc)) QSettings().setValue("cap/mjpegDecode", r.decode == 2 ? veyamux::FrameConverter::kMjpegCpu : veyamux::FrameConverter::kMjpegAuto);
+    if (isMjpeg(r.mode.fourcc)) QSettings().setValue("cap/mjpegDecode", r.decode == 2 ? veyamoox::FrameConverter::kMjpegCpu : veyamoox::FrameConverter::kMjpegAuto);
     QStringList favs = QSettings().value("cap/favorites").toStringList();
     const QString k = captureModeKey(r.mode);
     if (favs.contains(k) && favs.first() != k) { favs.removeAll(k); favs.prepend(k); QSettings().setValue("cap/favorites", favs); }
@@ -444,7 +443,7 @@ bool PlayerBridge::toggleFavoriteSignal(int row) {
 void PlayerBridge::sampleSignalTest() {
     auto mode = [](uint32_t f, int w, int h, double fps) {
         CaptureMode m; m.fourcc = f; m.w = w; m.h = h; m.fps = fps;
-        m.label = QStringLiteral("%1x%2 @ %3 fps · %4").arg(w).arg(h).arg(fps).arg(QString::fromStdString(veyamux::fourccName(f))).toStdString();
+        m.label = QStringLiteral("%1x%2 @ %3 fps · %4").arg(w).arg(h).arg(fps).arg(QString::fromStdString(veyamoox::fourccName(f))).toStdString();
         return m;
     };
     auto row = [&](CaptureMode m, int decode, double fps, double content, double jitter, int drops, double delay, double cpu, double gpu,

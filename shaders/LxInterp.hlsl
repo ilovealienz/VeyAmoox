@@ -1,4 +1,4 @@
-// VeyAmux for Linux: VeyAmux's own frame interpolation (experimental; measured against FSR 3.1.6 and afmf-linux's).
+// VeyAmoox for Linux: VeyAmoox's own frame interpolation (experimental; measured against FSR 3.1.6 and afmf-linux's).
 // Two dense sub-pixel fields from MotionEstimator, one each way:
 //   back (t2): each pixel c of the current frame was at c + B(c) in the previous one,
 //   fwd  (t3): each pixel q of the previous frame is at q + F(q) in the current one.

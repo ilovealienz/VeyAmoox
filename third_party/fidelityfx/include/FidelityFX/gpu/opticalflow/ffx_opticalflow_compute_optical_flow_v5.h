@@ -42,7 +42,7 @@ FFX_GROUPSHARED FfxUInt32 sadMapBuffer[4][SearchRadiusY * 2][(SearchRadiusX * 2)
 #define MaxWaves 2
 FFX_GROUPSHARED FfxUInt32 sWaveSad[MaxWaves];
 FFX_GROUPSHARED FfxUInt32 sWaveMin[MaxWaves];
-// VeyAmux Linux: partials for subgroups smaller than 32 lanes (up to 64 waves of 1 lane).
+// VeyAmoox Linux: partials for subgroups smaller than 32 lanes (up to 64 waves of 1 lane).
 FFX_GROUPSHARED FfxUInt32 sSmallWave[ThreadCount];
 
 FfxUInt32 BlockSad64(FfxUInt32 blockSadSum, FfxInt32 iLocalIndex, FfxInt32 iLaneToBlockId, FfxInt32 block)
@@ -64,7 +64,7 @@ FfxUInt32 BlockSad64(FfxUInt32 blockSadSum, FfxInt32 iLocalIndex, FfxInt32 iLane
         blockSadSum += sWaveSad[waveId ^ 1];
     }
     else if (ffxWaveLaneCount() < 32)
-    {   // VeyAmux Linux: generic combination for small subgroups
+    {   // VeyAmoox Linux: generic combination for small subgroups
         FfxUInt32 lanes = ffxWaveLaneCount();
         FfxInt32 waveId = iLocalIndex / FfxInt32(lanes);
         if (ffxWaveIsFirstLane())
@@ -103,7 +103,7 @@ FfxUInt32 SadMapMinReduction256(FfxInt32x2 iSearchId, FfxInt32 iLocalIndex)
         min0123 = ffxMin(min0123, sWaveMin[waveId ^ 1]);
     }
     else if (ffxWaveLaneCount() < 32)
-    {   // VeyAmux Linux: generic combination for small subgroups
+    {   // VeyAmoox Linux: generic combination for small subgroups
         FfxUInt32 lanes = ffxWaveLaneCount();
         FfxInt32 waveId = iLocalIndex / FfxInt32(lanes);
         if (ffxWaveIsFirstLane())

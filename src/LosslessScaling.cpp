@@ -134,7 +134,7 @@ Detection detect(const QString& overridePath) {
 }
 
 QString configPath() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/VeyAmux/lsfg-vk.toml";
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/VeyAmoox/lsfg-vk.toml";
 }
 
 QString logPath() { return QFileInfo(configPath()).absolutePath() + "/lsfg-vk.log"; }
@@ -169,17 +169,17 @@ bool writeConfig(const Detection& d, int multiplier, bool performanceMode, doubl
     QDir().mkpath(QFileInfo(path).absolutePath());
     QString text;
     QTextStream ts(&text);
-    ts << "# Written by VeyAmux for its own window only (LSFGVK_CONFIG). Your own lsfg-vk config is not touched.\n"
+    ts << "# Written by VeyAmoox for its own window only (LSFGVK_CONFIG). Your own lsfg-vk config is not touched.\n"
        << "version = 2\n\n"
        << "[global]\n"
        << "dll = " << tomlString(d.dllPath) << "\n"
        << "allow_fp16 = true\n"
-       // lsfg-vk's own log, read back by VeyAmux to show in the menu whether the layer loaded and what it says
+       // lsfg-vk's own log, read back by VeyAmoox to show in the menu whether the layer loaded and what it says
        << "log_level = \"debug\"\n"
        << "log_file = " << tomlString(logPath()) << "\n\n"
        << "[[profile]]\n"
        << "name = " << tomlString(kProfileName) << "\n"
-       << "active_in = [\"veyamux\"]\n"
+       << "active_in = [\"veyamoox\"]\n"
        << "multiplier = " << std::clamp(multiplier, 2, 8) << "\n"   // lsfg-vk 2 refuses 1
        << "flow_scale = " << QString::number(std::clamp(flowScale, 0.25, 1.0), 'f', 2) << "\n"
        << "performance_mode = " << (performanceMode ? "true" : "false") << "\n";
@@ -203,30 +203,8 @@ void configureEnvironment(bool enable) {
         qputenv("LSFGVK_PROFILE", kProfileName);
         qunsetenv("DISABLE_LSFGVK");
     } else {
-        // Keep an installed lsfg-vk (and any user profile that might match "veyamux") off VeyAmux's window.
+        // Keep an installed lsfg-vk (and any user profile that might match "veyamoox") off VeyAmoox's window.
         qputenv("DISABLE_LSFGVK", "1");
-    }
-}
-
-QString afmfLayer() {
-    for (const QString& dir : layerDirsImpl()) {
-        const QDir d(dir);
-        for (const QFileInfo& fi : d.entryInfoList({"*.json"}, QDir::Files)) {
-            if (fi.size() > 64 * 1024) continue;
-            QFile f(fi.absoluteFilePath());
-            if (f.open(QIODevice::ReadOnly) && f.readAll().contains("VK_LAYER_AFMF")) return fi.absoluteFilePath();
-        }
-    }
-    return {};
-}
-
-void configureAfmf(bool enable) {
-    if (enable) {
-        qputenv("AFMF_ENABLE", "1");
-        qunsetenv("DISABLE_AFMF");
-    } else {
-        qunsetenv("AFMF_ENABLE");
-        qputenv("DISABLE_AFMF", "1");
     }
 }
 

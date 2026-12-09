@@ -1,4 +1,4 @@
-// VeyAmux for Linux: pixel-perfect scaling, step 1 - back to the game's own pixel grid.
+// VeyAmoox for Linux: pixel-perfect scaling, step 1 - back to the game's own pixel grid.
 // A capture card delivers e.g. a 320x240 game scaled up to 1920x1080 (often by a non-integer factor, with blur). Each
 // output pixel here is one game pixel: the average of the source pixels it covers (box filter, linear light). The
 // display then enlarges it by a whole number with nearest-neighbour sampling (VideoItem), so every game pixel becomes

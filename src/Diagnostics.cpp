@@ -1,4 +1,4 @@
-// VeyAmux for Linux: what a bug report needs (see Diagnostics.h).
+// VeyAmoox for Linux: what a bug report needs (see Diagnostics.h).
 #include "Diagnostics.h"
 
 #include <QDateTime>
@@ -29,7 +29,7 @@ extern "C" {
 #include <libavutil/log.h>
 }
 
-namespace veyamux::diag {
+namespace veyamoox::diag {
 namespace {
 
 std::mutex logM;
@@ -71,9 +71,8 @@ void onMessage(QtMsgType type, const QMessageLogContext& ctx, const QString& msg
     }
 }
 
-// What the libraries and VeyAmux's non-Qt parts write to stderr (Mesa, the streamers, Remote Play, Moonlight, ...)
-// goes to the log too, and on to the real stderr. Through a file, not a pipe: a process started detached (the X11
-// relaunch, gamescope) inherits it and outlives VeyAmux, and its writes must not fail then.
+// What the libraries and VeyAmoox's non-Qt parts write to stderr (Mesa, FFmpeg, ...) goes to the log too, and on
+// to the real stderr. Through a file, not a pipe: a process started detached (the X11 relaunch, a restart) inherits it and outlives VeyAmoox, and its writes must not fail then.
 void captureStderr(const QString& path) {
     const QByteArray p = QFile::encodeName(path);
     const int w = ::open(p.constData(), O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0600);
@@ -148,12 +147,10 @@ void onCrash(int sig) {
 
 } // namespace
 
-QString gitSha() { return QStringLiteral(VEYAMUX_GIT_SHA); }
+QString gitSha() { return QStringLiteral(VEYAMOOX_GIT_SHA); }
 
 QString buildVersion(const QString& base) {
-    // VeyAmux Debug: major.minor.build (1.9.1 -> 1.9.74). The patch part is left out so the version keeps three parts,
-    // the way installed debug builds before 1.9.1 compare it (part by part)
-    return kDebugBuild ? base.section('.', 0, 1) + "." + QString::number(VEYAMUX_BUILD_NUMBER) : base;
+    return kDebugBuild ? base + "-debug" : base;
 }
 
 QString debugDir() { return dirPath; }
@@ -165,27 +162,27 @@ void install(bool files) {
         QDir().mkpath(dirPath);
         // keep the ten newest logs
         QDir d(dirPath);
-        const QStringList old = d.entryList({"veyamux-*.log"}, QDir::Files, QDir::Time);
+        const QStringList old = d.entryList({"veyamoox-*.log"}, QDir::Files, QDir::Time);
         for (int i = 9; i < old.size(); ++i) d.remove(old[i]);
         const QStringList oldErr = d.entryList({"stderr-*.txt"}, QDir::Files, QDir::Time);
         for (int i = 9; i < oldErr.size(); ++i) d.remove(oldErr[i]);
         const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
-        logPath = dirPath + "/veyamux-" + stamp + ".log";
+        logPath = dirPath + "/veyamoox-" + stamp + ".log";
         logFp = std::fopen(QFile::encodeName(logPath).constData(), "w");
         av_log_set_callback(onFfmpeg);
 
         const QByteArray cp = QFile::encodeName(dirPath + "/crash-" + stamp + ".txt");
         std::snprintf(crashPath, sizeof crashPath, "%s", cp.constData());
-        std::snprintf(crashHead, sizeof crashHead, "VeyAmux Debug %s (%s) crashed\nlog: %s\n",
-                      qPrintable(QCoreApplication::applicationVersion()), VEYAMUX_GIT_SHA,
+        std::snprintf(crashHead, sizeof crashHead, "VeyAmoox Debug %s (%s) crashed\nlog: %s\n",
+                      qPrintable(QCoreApplication::applicationVersion()), VEYAMOOX_GIT_SHA,
                       QFile::encodeName(logPath).constData());
         void* warm[2];
         backtrace(warm, 2);   // loads libgcc now, not inside the signal handler
         for (int sig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL}) std::signal(sig, onCrash);
-        if (!qEnvironmentVariableIsSet("VEYAMUX_NO_STDERR_LOG")) captureStderr(dirPath + "/stderr-" + stamp + ".txt");
+        if (!qEnvironmentVariableIsSet("VEYAMOOX_NO_STDERR_LOG")) captureStderr(dirPath + "/stderr-" + stamp + ".txt");
     }
     previous = qInstallMessageHandler(onMessage);
-    qInfo("VeyAmux %s (%s)%s", qPrintable(QCoreApplication::applicationVersion()), VEYAMUX_GIT_SHA,
+    qInfo("VeyAmoox %s (%s)%s", qPrintable(QCoreApplication::applicationVersion()), VEYAMOOX_GIT_SHA,
           kDebugBuild ? " Debug" : "");
 }
 
@@ -292,7 +289,7 @@ QString systemInfo() {
     QStringList env;
     for (const QString& kv : QProcess::systemEnvironment()) {
         const QString k = kv.section('=', 0, 0);
-        if (k.startsWith("VEYAMUX_") || k.startsWith("QSG_") || k.startsWith("RADV_") || k.startsWith("MESA_") ||
+        if (k.startsWith("VEYAMOOX_") || k.startsWith("QSG_") || k.startsWith("RADV_") || k.startsWith("MESA_") ||
             k.startsWith("VK_") || k.startsWith("ENABLE_") || k.startsWith("LSFG_") || k.startsWith("AFMF_") || k == "DISABLE_AFMF" || k == "QT_QPA_PLATFORM" ||
             k == "QT_SCALE_FACTOR" || k == "QT_VULKAN_LIB" || k == "DXVK_HDR" || k == "PROTON_ENABLE_HDR")
             env << (secretKey(k) ? k + "=(hidden)" : kv);
@@ -302,4 +299,4 @@ QString systemInfo() {
     return r.join('\n');
 }
 
-} // namespace veyamux::diag
+} // namespace veyamoox::diag

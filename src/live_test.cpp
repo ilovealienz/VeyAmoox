@@ -1,4 +1,4 @@
-// Live-path check: veyamux-live-test <shaderDir>
+// Live-path check: veyamoox-live-test <shaderDir>
 // Feeds NV12 frames through EnhanceChain::recordLive while the window size changes, as a capture card does when the
 // window is resized, plus a padded stride and a short (incomplete) frame. Fails when a frame is not drawn, when a
 // window resize throws away the temporal history, or when a short frame is accepted.
@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <thread>
 #include <vector>
-using namespace veyamux;
+using namespace veyamoox;
 int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: %s <shaderDir>\n", argv[0]); return 2; }
     VkContext ctx; std::string err;
@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
     };
     const size_t tight = size_t(W) * H * 3 / 2;
     for (int i = 0; i < 4; ++i) frame(W, tight, 1280, 720, true);
-    // the benchmark's GPU sums count every measured frame
+    // the GPU sums (signal test) count every measured frame
     chain.resetGpuSums();
     for (int i = 0; i < 4; ++i) frame(W, tight, 1280, 720, true);
     {
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     // frame generation 3x with recording: two in-between frames per real one reach the recording, in time order
     {
         s.scale = 1.0f; s.denoise = Denoise::Off;
-        s.frameGen = FrameGenMode::VeyAmux; s.fgMult = 3; s.fgNeural = 0;
+        s.frameGen = FrameGenMode::VeyAmoox; s.fgMult = 3; s.fgNeural = 0;
         chain.setFgMultLimit(4);
         chain.setRecordMaxHeight(0);
         auto t = std::chrono::steady_clock::now();

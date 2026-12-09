@@ -17,13 +17,13 @@
 #include <fstream>
 #include <mutex>
 
-namespace veyamux {
+namespace veyamoox {
 namespace {
-constexpr size_t kMaxContexts = 4;      // optical flow (+ VeyAmux's half-size one) + frame interpolation + shared resources (the backend sizes its descriptor pools by this)
+constexpr size_t kMaxContexts = 4;      // optical flow (+ VeyAmoox's half-size one) + frame interpolation + shared resources (the backend sizes its descriptor pools by this)
 
 std::string ffxErr(const char* what, FfxErrorCode e) {
     std::string r = std::string(what) + " failed (FfxErrorCode " + std::to_string(int(e)) + ")";
-    if (e == FFX_ERROR_BACKEND_API_ERROR && *ffxVeyamuxLastBackendError()) r += std::string(" at ") + ffxVeyamuxLastBackendError();
+    if (e == FFX_ERROR_BACKEND_API_ERROR && *ffxVeyamooxLastBackendError()) r += std::string(" at ") + ffxVeyamooxLastBackendError();
     return r;
 }
 
@@ -40,7 +40,7 @@ FfxResourceDescription describe(const ImageRes& img, FfxResourceUsage usage) {
     return d;
 }
 
-// All VeyAmux images live in VK_IMAGE_LAYOUT_GENERAL, which the FidelityFX Vulkan backend maps to the UAV state;
+// All VeyAmoox images live in VK_IMAGE_LAYOUT_GENERAL, which the FidelityFX Vulkan backend maps to the UAV state;
 // it transitions what it needs and restores the state it was given.
 FfxResource wrap(const ImageRes& img, const wchar_t* name, FfxResourceUsage usage = FFX_RESOURCE_USAGE_UAV) {
     return ffxGetResourceVK(reinterpret_cast<void*>(img.image), describe(img, usage), name, FFX_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -67,14 +67,14 @@ struct FsrFrameGen::Impl {
     std::unique_ptr<MotionEstimator> estimator;
     uint32_t w = 0, h = 0, ofW = 0, ofH = 0;
     uint64_t frameId = 0;
-    // VeyAmux's own interpolation on large frames: the block flow from a half-size copy (a quarter of the cost; its
+    // VeyAmoox's own interpolation on large frames: the block flow from a half-size copy (a quarter of the cost; its
     // 8x8 blocks are 16x16 pixels of the picture, plenty as candidates for the per-pixel selection)
     FfxOpticalflowContext ofLo{};
     bool ofLoOk = false, ofLoResOk = false;
     FfxResourceInternal ofLoVector{}, ofLoScd{};
     ImageRes half, ofLoView;
     VkPipeline downPipe = VK_NULL_HANDLE;
-    // MihawkGen's network (third_party/mihawkgen): its flow and mask as candidates for VeyAmux's own interpolation,
+    // MihawkGen's network (third_party/mihawkgen): its flow and mask as candidates for VeyAmoox's own interpolation,
     // or its in-between frames alone (kMihawk)
     fg_context* mh = nullptr;
     bool mhFailed = false;
@@ -130,8 +130,8 @@ void FsrFrameGen::release() { p_.reset(); }
 
 bool FsrFrameGen::ensure(uint32_t width, uint32_t height, std::string& error) {
     if (p_ && p_->w == width && p_->h == height && p_->fiOk) return true;
-    // The FidelityFX Vulkan backend reads the device through a process-global (ffxGetDeviceVK); file playback and
-    // the live path each have their own VkDevice, so (re)creation is serialised and re-points that global first.
+    // The FidelityFX Vulkan backend reads the device through a process-global (ffxGetDeviceVK); the engine
+    // and the live path each have their own VkDevice, so (re)creation is serialised and re-points that global first.
     std::lock_guard<std::mutex> guard(ffxBackendLock());
     if (!p_) p_ = std::make_unique<Impl>(ctx_);
     Impl& s = *p_;
@@ -252,7 +252,7 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
     const FfxResource dDepth = s.iface.fpGetResource(&s.iface, s.dilDepth);
     const FfxResource dMv = s.iface.fpGetResource(&s.iface, s.dilMv);
     const FfxResource pDepth = s.iface.fpGetResource(&s.iface, s.prevDepth);
-    const FfxResource cur = wrap(current, L"veyamux_current", FFX_RESOURCE_USAGE_UAV);
+    const FfxResource cur = wrap(current, L"veyamoox_current", FFX_RESOURCE_USAGE_UAV);
 
     // 1) optical flow (current vs. the frame it saw last time)
     FfxOpticalflowDispatchDescription od{};
@@ -263,13 +263,13 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
     od.reset = reset;
     od.backbufferTransferFunction = transfer;
     od.minMaxLuminance = {lumMin, lumMax};
-    // VeyAmux's own interpolation: variant 3 (default) picks per pixel among the dense field's vectors and the block
-    // flow's; 0 the dense field only; 1, 2 (tests) also the forward field (VEYAMUX_FG_VARIANT)
-    static const uint32_t vxVariant = std::getenv("VEYAMUX_FG_VARIANT") ? uint32_t(std::atoi(std::getenv("VEYAMUX_FG_VARIANT"))) : 3u;
+    // VeyAmoox's own interpolation: variant 3 (default) picks per pixel among the dense field's vectors and the block
+    // flow's; 0 the dense field only; 1, 2 (tests) also the forward field (VEYAMOOX_FG_VARIANT)
+    static const uint32_t vxVariant = std::getenv("VEYAMOOX_FG_VARIANT") ? uint32_t(std::atoi(std::getenv("VEYAMOOX_FG_VARIANT"))) : 3u;
     const bool vxBlocks = vxVariant == 3;
-    // VEYAMUX_FG_OFHALF: 1 (default) the half-size block flow above 1920 pixels wide, 0 never, 2 always (tests)
-    static const int ofHalfMode = std::getenv("VEYAMUX_FG_OFHALF") ? std::atoi(std::getenv("VEYAMUX_FG_OFHALF")) : 1;
-    const bool ofHalf = interp_ == kVeyAmux && vxBlocks && (ofHalfMode == 2 || (ofHalfMode == 1 && s.w > 1920));
+    // VEYAMOOX_FG_OFHALF: 1 (default) the half-size block flow above 1920 pixels wide, 0 never, 2 always (tests)
+    static const int ofHalfMode = std::getenv("VEYAMOOX_FG_OFHALF") ? std::atoi(std::getenv("VEYAMOOX_FG_OFHALF")) : 1;
+    const bool ofHalf = interp_ == kVeyAmoox && vxBlocks && (ofHalfMode == 2 || (ofHalfMode == 1 && s.w > 1920));
     if (ofHalf) {
         if (!s.ofLoOk) {
             std::lock_guard<std::mutex> guard(ffxBackendLock());
@@ -305,22 +305,22 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
         ctx_.dispatch(s.downPipe, din, 1, dout, 1, &dp, sizeof dp, (s.half.width + 15) / 16, (s.half.height + 15) / 16);
         ctx_.computeBarrier();
         FfxOpticalflowDispatchDescription ld = od;
-        ld.color = wrap(s.half, L"veyamux_half", FFX_RESOURCE_USAGE_UAV);
+        ld.color = wrap(s.half, L"veyamoox_half", FFX_RESOURCE_USAGE_UAV);
         ld.opticalFlowVector = s.iface.fpGetResource(&s.iface, s.ofLoVector);
         ld.opticalFlowSCD = s.iface.fpGetResource(&s.iface, s.ofLoScd);
         ld.reset = reset;
         if (FfxErrorCode e = ffxOpticalflowContextDispatch(&s.ofLo, &ld); e != FFX_OK) { error = ffxErr("ffxOpticalflowContextDispatch (half)", e); return false; }
         ctx_.computeBarrier();
-    } else if (interp_ != kMihawk && (interp_ != kVeyAmux || vxBlocks)) {   // (VeyAmux's own interpolation uses its dense field, and the blocks in variant 3)
+    } else if (interp_ != kMihawk && (interp_ != kVeyAmoox || vxBlocks)) {   // (VeyAmoox's own interpolation uses its dense field, and the blocks in variant 3)
         if (FfxErrorCode e = ffxOpticalflowContextDispatch(&s.of, &od); e != FFX_OK) { error = ffxErr("ffxOpticalflowContextDispatch", e); return false; }
         ctx_.computeBarrier();
     }
     s.parts.mark(cb, Impl::kFlow);
 
-    // MihawkGen: made when first wanted (its network alone, or its flow for VeyAmux's own; VEYAMUX_FG_MH=0 leaves it out)
-    static const int mhEnv = std::getenv("VEYAMUX_FG_MH") ? std::atoi(std::getenv("VEYAMUX_FG_MH")) : -1;   // (tests: 0 / 1 force)
+    // MihawkGen: made when first wanted (its network alone, or its flow for VeyAmoox's own; VEYAMOOX_FG_MH=0 leaves it out)
+    static const int mhEnv = std::getenv("VEYAMOOX_FG_MH") ? std::atoi(std::getenv("VEYAMOOX_FG_MH")) : -1;   // (tests: 0 / 1 force)
     const bool mhHybrid = mhEnv >= 0 ? mhEnv != 0 : mhAssist_;
-    const bool wantMh = interp_ == kMihawk || (interp_ == kVeyAmux && vxBlocks && mhHybrid);
+    const bool wantMh = interp_ == kMihawk || (interp_ == kVeyAmoox && vxBlocks && mhHybrid);
     if (wantMh && s.mh && (s.mhW != s.w || s.mhH != s.h)) { vkDeviceWaitIdle(ctx_.device()); fg_context_destroy(s.mh); s.mh = nullptr; }
     if (wantMh && !s.mh && !s.mhFailed) {
         char e[256] = "";
@@ -337,7 +337,7 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
         s.mhW = s.w; s.mhH = s.h;
     }
     const uint32_t mhSlot = uint32_t(s.frameId % Impl::kMhSlots);
-    // one MihawkGen call for the in-between frame at t (field only: the flow and mask, for VeyAmux's own)
+    // one MihawkGen call for the in-between frame at t (field only: the flow and mask, for VeyAmoox's own)
     auto recordMh = [&](float t, const ImageRes* out) {
         fg_frame_pair pr{};
         pr.prev_color = s.prevImg.view; pr.next_color = current.view; pr.t = t;
@@ -348,7 +348,7 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
     };
 
     if (interp_ != kFsr) {
-        // afmf-linux's interpolation (block flow) or VeyAmux's own (dense field); the previous real frame is ours
+        // afmf-linux's interpolation (block flow) or VeyAmoox's own (dense field); the previous real frame is ours
         if (interp_ == kMihawk) {
             if (!s.mh) { error = "MihawkGen is unavailable (see the log)"; return false; }
             s.parts.mark(cb, Impl::kMotion);
@@ -356,11 +356,11 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
                 const int n = std::clamp(extraN_, 0, 2);
                 for (int k = 0; k <= n; ++k) recordMh(float(k + 1) / float(n + 2), k == 0 ? &output : extra_[k - 1]);
             }
-        } else if (interp_ == kVeyAmux) {
+        } else if (interp_ == kVeyAmoox) {
             if (!s.estimator) s.estimator = std::make_unique<MotionEstimator>(ctx_, shaderDir_);
             // the dense field is estimated coarser than the picture: the candidate search below refines it per pixel
             // (by default as fine as ~1000 pixels wide: 1080p and 1440p at half size, 4K at a quarter)
-            static const int finestEnv = std::getenv("VEYAMUX_FG_FINEST") ? std::atoi(std::getenv("VEYAMUX_FG_FINEST")) : -1;
+            static const int finestEnv = std::getenv("VEYAMOOX_FG_FINEST") ? std::atoi(std::getenv("VEYAMOOX_FG_FINEST")) : -1;
             int finest = finestEnv;
             if (finest < 0) { finest = 0; while ((s.w >> (finest + 1)) >= 950) ++finest; }
             s.estimator->setFinestLevel(finest);
@@ -371,21 +371,21 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
             if (variant == 1 || variant == 2) { mvR = s.estimator->recordReverse(cb, error); if (!mvR) return false; }
             s.parts.mark(cb, Impl::kMotion);
             if (s.havePrevImg && !reset) {
-                static const uint32_t iters = std::getenv("VEYAMUX_FG_ITERS") ? uint32_t(std::atoi(std::getenv("VEYAMUX_FG_ITERS"))) : 3u;
+                static const uint32_t iters = std::getenv("VEYAMOOX_FG_ITERS") ? uint32_t(std::atoi(std::getenv("VEYAMOOX_FG_ITERS"))) : 3u;
                 // variant 3: how much the dense field is preferred over the other candidates; 1, 2: round-trip tolerance
-                static const float sigma = std::getenv("VEYAMUX_FG_SIGMA") ? float(std::atof(std::getenv("VEYAMUX_FG_SIGMA"))) : (variant >= 3 ? 0.9f : 1.0f);
-                static const float margin = std::getenv("VEYAMUX_FG_MARGIN") ? float(std::atof(std::getenv("VEYAMUX_FG_MARGIN"))) : 0.0f;
-                static const uint32_t sharp = std::getenv("VEYAMUX_FG_SHARP") ? uint32_t(std::atoi(std::getenv("VEYAMUX_FG_SHARP"))) : 2u;   // 1 Catmull-Rom, 2/3 Lanczos-2/3
-                static const float sharpMax = std::getenv("VEYAMUX_FG_SHARPMAX") ? float(std::atof(std::getenv("VEYAMUX_FG_SHARPMAX"))) : 64.0f;   // (Catmull-Rom up to 8 px of motion: beyond, the motion error matters more than the softening)
+                static const float sigma = std::getenv("VEYAMOOX_FG_SIGMA") ? float(std::atof(std::getenv("VEYAMOOX_FG_SIGMA"))) : (variant >= 3 ? 0.9f : 1.0f);
+                static const float margin = std::getenv("VEYAMOOX_FG_MARGIN") ? float(std::atof(std::getenv("VEYAMOOX_FG_MARGIN"))) : 0.0f;
+                static const uint32_t sharp = std::getenv("VEYAMOOX_FG_SHARP") ? uint32_t(std::atoi(std::getenv("VEYAMOOX_FG_SHARP"))) : 2u;   // 1 Catmull-Rom, 2/3 Lanczos-2/3
+                static const float sharpMax = std::getenv("VEYAMOOX_FG_SHARPMAX") ? float(std::atof(std::getenv("VEYAMOOX_FG_SHARPMAX"))) : 64.0f;   // (Catmull-Rom up to 8 px of motion: beyond, the motion error matters more than the softening)
                 // variant 4: the coarse candidates come from this level of the dense field (3: cells of 8 pixels)
-                static const int coarseLevel = std::getenv("VEYAMUX_FG_LEVEL") ? std::atoi(std::getenv("VEYAMUX_FG_LEVEL")) : 3;
+                static const int coarseLevel = std::getenv("VEYAMOOX_FG_LEVEL") ? std::atoi(std::getenv("VEYAMOOX_FG_LEVEL")) : 3;
                 // ... and a pixel whose dense vector already matches this well (sum over the patch) tries nothing else
-                static const float early = std::getenv("VEYAMUX_FG_EARLY") ? float(std::atof(std::getenv("VEYAMUX_FG_EARLY"))) : 0.5f;
-                static const uint32_t patch = std::getenv("VEYAMUX_FG_PATCH") ? uint32_t(std::atoi(std::getenv("VEYAMUX_FG_PATCH"))) : 1u;   // 1: 5 taps per candidate (as good as 9 on the test clips)
+                static const float early = std::getenv("VEYAMOOX_FG_EARLY") ? float(std::atof(std::getenv("VEYAMOOX_FG_EARLY"))) : 0.5f;
+                static const uint32_t patch = std::getenv("VEYAMOOX_FG_PATCH") ? uint32_t(std::atoi(std::getenv("VEYAMOOX_FG_PATCH"))) : 1u;   // 1: 5 taps per candidate (as good as 9 on the test clips)
                 const int lvl = std::clamp(coarseLevel, 0, s.estimator->levelCount() - 1);
                 struct { uint32_t w, h; float hud; uint32_t iters, variant; float sigma, margin; uint32_t sharp; float sharpMax; float coarseScale, early; uint32_t patch; float blockPx, blockScale, p0, p1, tf, q0, q1, q2; } ip{
                     s.w, s.h, protectStatic_ ? kStaticFrames : 0.0f, iters, variant, sigma, margin, sharp, sharpMax, float(1 << lvl), early, patch,
-                    ofHalf ? 16.0f : 8.0f, ofHalf ? 2.0f : 1.0f, std::getenv("VEYAMUX_FG_FLOOR") ? float(std::atof(std::getenv("VEYAMUX_FG_FLOOR"))) : 1.0f, std::getenv("VEYAMUX_FG_OUT") ? float(std::atof(std::getenv("VEYAMUX_FG_OUT"))) : 0.0f,
+                    ofHalf ? 16.0f : 8.0f, ofHalf ? 2.0f : 1.0f, std::getenv("VEYAMOOX_FG_FLOOR") ? float(std::atof(std::getenv("VEYAMOOX_FG_FLOOR"))) : 1.0f, std::getenv("VEYAMOOX_FG_OUT") ? float(std::atof(std::getenv("VEYAMOOX_FG_OUT"))) : 0.0f,
                     0.5f, 0, 0, 0};
                 // HUD lock: per pixel, how many frames in a row it has not changed (only textured pixels count). One
                 // unchanged pixel is not enough: on fast-moving fine detail single pixels match by chance in both frames,
@@ -406,10 +406,10 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
                     if (s.mh && wantMh) {   // its flow and mask at this t as candidates
                         recordMh(ip.tf, nullptr);
                         float sx = 0, sy = 0;
-                        // VEYAMUX_FG_MHMODE (tests): 1 its flow as a candidate, 2 the same tried at every pixel, 3 the mean of the two
+                        // VEYAMOOX_FG_MHMODE (tests): 1 its flow as a candidate, 2 the same tried at every pixel, 3 the mean of the two
                         // pictures, 4 / 5 / 5.x (default 5.4) the two pictures weighted by how well each one's motion fits, the
                         // weight's softness 0.05 / 0.15 / x - 5
-                        static const float mhMode = std::getenv("VEYAMUX_FG_MHMODE") ? float(std::atof(std::getenv("VEYAMUX_FG_MHMODE"))) : 5.4f;
+                        static const float mhMode = std::getenv("VEYAMOOX_FG_MHMODE") ? float(std::atof(std::getenv("VEYAMOOX_FG_MHMODE"))) : 5.4f;
                         if (fg_context_neural_field(s.mh, mhSlot, &mhFlow.view, &mhMask.view, &sx, &sy)) { ip.q0 = mhMode; ip.q1 = sx; ip.q2 = sy; }
                     }
                     const ImageRes* in2[] = {&current, &s.prevImg, mv, mvR, ofHalf ? &s.ofLoView : &s.ofView, &s.estimator->levelField(lvl),
@@ -440,7 +440,7 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
         return true;
     }
 
-    // 2) dense per-pixel motion (FSR's "game motion vectors"), in pixels. VeyAmux's own coarse-to-fine estimator, not
+    // 2) dense per-pixel motion (FSR's "game motion vectors"), in pixels. VeyAmoox's own coarse-to-fine estimator, not
     //    the optical flow above: that one is whole-pixel per 8x8 block and reports no motion for the first ~6 frames
     //    after a reset or a detected scene change, which made frame interpolation blend two frames (double edges on
     //    every pan). FSR still gets the optical flow too, as designed.
@@ -478,8 +478,8 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
     pd.cameraFar = 0.1f;
     pd.viewSpaceToMetersFactor = 1.0f;
     pd.cameraFovAngleVertical = 1.0f;
-    pd.depth = wrap(s.depth, L"veyamux_depth", FFX_RESOURCE_USAGE_READ_ONLY);
-    pd.motionVectors = wrap(*motion, L"veyamux_motion", FFX_RESOURCE_USAGE_READ_ONLY);
+    pd.depth = wrap(s.depth, L"veyamoox_depth", FFX_RESOURCE_USAGE_READ_ONLY);
+    pd.motionVectors = wrap(*motion, L"veyamoox_motion", FFX_RESOURCE_USAGE_READ_ONLY);
     pd.frameID = s.frameId;
     pd.dilatedDepth = dDepth;
     pd.dilatedMotionVectors = dMv;
@@ -491,7 +491,7 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
     fd.displaySize = {s.w, s.h};
     fd.renderSize = {s.w, s.h};
     fd.currentBackBuffer = cur;
-    fd.output = wrap(output, L"veyamux_generated", FFX_RESOURCE_USAGE_UAV);
+    fd.output = wrap(output, L"veyamoox_generated", FFX_RESOURCE_USAGE_UAV);
     fd.interpolationRect = {0, 0, int32_t(s.w), int32_t(s.h)};
     fd.opticalFlowVector = ofVec;
     fd.opticalFlowSceneChangeDetection = ofScd;
@@ -516,7 +516,7 @@ bool FsrFrameGen::record(VkCommandBuffer cb, const ImageRes& current, const Imag
     // keep fine detail sharp where the two half-way samples disagree (otherwise FSR's average flickers against the
     // sharp real frames)
     if (keepDetail_ && s.havePrevImg && !reset) {
-        static const float thr = std::getenv("VEYAMUX_FG_DETAIL_THR") ? float(std::atof(std::getenv("VEYAMUX_FG_DETAIL_THR"))) : 0.08f;
+        static const float thr = std::getenv("VEYAMOOX_FG_DETAIL_THR") ? float(std::atof(std::getenv("VEYAMOOX_FG_DETAIL_THR"))) : 0.08f;
         struct { uint32_t w, h; float thr; uint32_t p0; } dp{s.w, s.h, thr, 0};
         const ImageRes* in[] = {&current, &s.prevImg};
         const ImageRes* out[] = {motion, &output};
@@ -566,4 +566,4 @@ bool FsrFrameGen::debugCopyFlow(VkCommandBuffer cb, VkBuffer dst, uint32_t& w, u
     return true;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

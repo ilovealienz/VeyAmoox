@@ -1,11 +1,6 @@
 #include "MediaEngine.h"
 #include <pthread.h>
 #include "FramePacingRepair.h"
-#include "DemoSource.h"
-#include "RemotePlay.h"
-#include "Moonlight.h"
-#include "Xcloud.h"
-#include "Libretro.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -30,50 +25,15 @@ extern "C" {
 #include <cstring>
 #include <utility>
 
-namespace veyamux {
+namespace veyamoox {
 namespace {
-// thread names show up in the benchmark's CPU list, top and perf (15 characters at most)
+// thread names show up in top and perf (15 characters at most)
 void threadName(const char* n) { pthread_setname_np(pthread_self(), n); }
 }
 namespace {
 using steady = std::chrono::steady_clock;
 double secs(steady::duration d) { return std::chrono::duration<double>(d).count(); }
-constexpr size_t kMaxQueueBytes = 64u * 1024 * 1024;
-constexpr int kMaxVideoFrames = 3;
-
-AVPixelFormat pickFormat(AVCodecContext*, const AVPixelFormat* fmts) {
-    // Prefer VAAPI surfaces; otherwise the first software format.
-    for (const AVPixelFormat* p = fmts; *p != AV_PIX_FMT_NONE; ++p)
-        if (*p == AV_PIX_FMT_VAAPI) return *p;
-    for (const AVPixelFormat* p = fmts; *p != AV_PIX_FMT_NONE; ++p) {
-        const AVPixFmtDescriptor* d = av_pix_fmt_desc_get(*p);
-        if (d && !(d->flags & AV_PIX_FMT_FLAG_HWACCEL)) return *p;
-    }
-    return AV_PIX_FMT_NONE;
-}
-std::string avErr(int e) {
-    char b[AV_ERROR_MAX_STRING_SIZE];
-    av_strerror(e, b, sizeof b);
-    return b;
-}
 } // namespace
-
-void MediaEngine::Clock::set(double p) {
-    std::lock_guard l(m);
-    pts = p;
-    wall = steady::now();
-}
-double MediaEngine::Clock::get() {
-    std::lock_guard l(m);
-    return running ? pts + secs(steady::now() - wall) : pts;
-}
-void MediaEngine::Clock::setRunning(bool r) {
-    std::lock_guard l(m);
-    const auto now = steady::now();
-    if (running) pts += secs(now - wall);
-    wall = now;
-    running = r;
-}
 
 MediaEngine::MediaEngine(std::string shaderDir) : shaderDir_(std::move(shaderDir)) {
     av_log_set_level(AV_LOG_ERROR);
@@ -88,183 +48,21 @@ MediaEngine::~MediaEngine() {
 
 // ------------------------------------------------------------------ open / close
 
-bool MediaEngine::openVideoDecoder(bool tryHw, std::string& error) {
-    AVStream* st = fmt_->streams[vIndex_];
-    const AVCodec* codec = avcodec_find_decoder(st->codecpar->codec_id);
-    if (!codec) { error = "No decoder for the video stream"; return false; }
-    if (vctx_) avcodec_free_context(&vctx_);
-    vctx_ = avcodec_alloc_context3(codec);
-    avcodec_parameters_to_context(vctx_, st->codecpar);
-    vctx_->thread_count = 0;
-    vctx_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-    vctx_->pkt_timebase = st->time_base;
-    if (tryHw) {
-        if (!hwDevice_) {
-            const char* dev = std::getenv("VEYAMUX_VAAPI_DEVICE");
-            if (av_hwdevice_ctx_create(&hwDevice_, AV_HWDEVICE_TYPE_VAAPI, dev, nullptr, 0) < 0) hwDevice_ = nullptr;
-        }
-        if (hwDevice_) {
-            vctx_->hw_device_ctx = av_buffer_ref(hwDevice_);
-            vctx_->get_format = pickFormat;
-        }
-    }
-    int r = avcodec_open2(vctx_, codec, nullptr);
-    if (r < 0 && tryHw && hwDevice_) return openVideoDecoder(false, error);
-    if (r < 0) { error = "Could not open the video decoder: " + avErr(r); return false; }
-    return true;
-}
-
-bool MediaEngine::open(const std::string& path, std::string& error, bool rawToGpu, const std::string& httpHeaders) {
-    close();
-    quit_ = false;
-    fmt_ = avformat_alloc_context();
-    if (!fmt_) { error = "Out of memory"; return false; }
-    // a stalled read (a network share, a stream) gives up when the player closes
-    fmt_->interrupt_callback.callback = [](void* self) { return static_cast<MediaEngine*>(self)->quit_.load() ? 1 : 0; };
-    fmt_->interrupt_callback.opaque = this;
-    AVDictionary* opts = nullptr;
-    const bool local = !path.empty() && path[0] == '/';
-    // a local file only reads local files (a playlist inside it cannot reach out to the network)
-    if (local) av_dict_set(&opts, "protocol_whitelist", "file", 0);
-    else av_dict_set(&opts, "rw_timeout", "15000000", 0);   // network: 15 s without data is an error
-    if (!local && !httpHeaders.empty()) {
-        av_dict_set(&opts, "headers", httpHeaders.c_str(), 0);
-        av_dict_set(&opts, "reconnect", "1", 0);                       // a dropped connection resumes where it was
-        av_dict_set(&opts, "reconnect_on_network_error", "1", 0);
-    }
-    int r = avformat_open_input(&fmt_, path.c_str(), nullptr, &opts);
-    av_dict_free(&opts);
-    if (r < 0) { error = "Could not open the file: " + avErr(r); fmt_ = nullptr; return false; }
-    if ((r = avformat_find_stream_info(fmt_, nullptr)) < 0) {
-        error = "Could not read stream info: " + avErr(r);
-        avformat_close_input(&fmt_);
-        return false;
-    }
-    vIndex_ = av_find_best_stream(fmt_, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-    if (vIndex_ >= 0 && (fmt_->streams[vIndex_]->disposition & AV_DISPOSITION_ATTACHED_PIC)) vIndex_ = -1;
-    // the sound tracks (language, format, channels); the one asked for, else FFmpeg's choice
-    {
-        std::vector<AudioTrack> tracks;
-        for (unsigned i = 0; i < fmt_->nb_streams; ++i) {
-            const AVStream* st = fmt_->streams[i];
-            if (st->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) continue;
-            AudioTrack t;
-            t.index = int(i);
-            if (const AVDictionaryEntry* e = av_dict_get(st->metadata, "language", nullptr, 0)) t.lang = e->value;
-            if (const AVDictionaryEntry* e = av_dict_get(st->metadata, "title", nullptr, 0)) t.title = e->value;
-            const AVCodecDescriptor* d = avcodec_descriptor_get(st->codecpar->codec_id);
-            t.codec = d ? d->name : "";
-            // DTS: its profile says more ("DTS-HD MA"); the others by their name
-            if (st->codecpar->codec_id == AV_CODEC_ID_DTS)
-                if (const char* prof = avcodec_profile_name(st->codecpar->codec_id, st->codecpar->profile)) t.codec = prof;
-            if (st->codecpar->codec_id == AV_CODEC_ID_TRUEHD && st->codecpar->ch_layout.nb_channels >= 8) t.codec = "TrueHD";
-            t.channels = st->codecpar->ch_layout.nb_channels;
-            char lay[64] = {};
-            if (av_channel_layout_describe(&st->codecpar->ch_layout, lay, sizeof lay) > 0) t.layout = lay;
-            t.isDefault = st->disposition & AV_DISPOSITION_DEFAULT;
-            tracks.push_back(t);
-        }
-        std::lock_guard l(tracksM_);
-        audioTracks_ = std::move(tracks);
-    }
-    aIndex_ = -1;
-    if (preferredAudio_ >= 0 && preferredAudio_ < int(fmt_->nb_streams) && fmt_->streams[preferredAudio_]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
-        aIndex_ = preferredAudio_;
-    preferredAudio_ = -1;
-    if (aIndex_ < 0 && !preferredAudioLang_.empty()) {
-        std::lock_guard l(tracksM_);
-        for (const auto& t : audioTracks_) if (t.lang == preferredAudioLang_) { aIndex_ = t.index; break; }
-    }
-    if (aIndex_ < 0) aIndex_ = av_find_best_stream(fmt_, AVMEDIA_TYPE_AUDIO, -1, vIndex_, nullptr, 0);
-    if (vIndex_ < 0 && aIndex_ < 0) {
-        error = "The file contains no playable audio or video";
-        avformat_close_input(&fmt_);
-        return false;
-    }
-    startTime_ = fmt_->start_time != AV_NOPTS_VALUE ? double(fmt_->start_time) / AV_TIME_BASE : 0.0;
-    subs_.reset();
-    {
-        const int vw = vIndex_ >= 0 ? fmt_->streams[vIndex_]->codecpar->width : 0, vh = vIndex_ >= 0 ? fmt_->streams[vIndex_]->codecpar->height : 0;
-        for (unsigned i = 0; i < fmt_->nb_streams; ++i)
-            if (fmt_->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE) subs_.addStream(fmt_, int(i), vw, vh);
-    }
-    info_ = {};
-    info_.duration = fmt_->duration > 0 ? double(fmt_->duration) / AV_TIME_BASE : 0.0;
-    if (AVDictionaryEntry* t = av_dict_get(fmt_->metadata, "title", nullptr, 0)) info_.title = t->value;
-    if (info_.title.empty()) {
-        std::string n = path;
-        if (auto s = n.find_last_of('/'); s != std::string::npos) n = n.substr(s + 1);
-        info_.title = n;
-    }
-    if (vIndex_ >= 0) {
-        AVStream* st = fmt_->streams[vIndex_];
-        vTimeBase_ = av_q2d(st->time_base);
-        const char* hw = std::getenv("VEYAMUX_HWDEC");
-        if (!openVideoDecoder(!(hw && std::string(hw) == "0"), error)) { avformat_close_input(&fmt_); return false; }
-        info_.hasVideo = true;
-        info_.width = vctx_->width;
-        info_.height = vctx_->height;
-        const AVRational fr = av_guess_frame_rate(fmt_, st, nullptr);
-        info_.fps = fr.den ? av_q2d(fr) : 0.0;
-        info_.videoCodec = avcodec_get_name(st->codecpar->codec_id);
-        // straight to the GPU only with square pixels (the window shows the picture at its own aspect) and without
-        // HLG (the GPU path knows PQ only); everything else keeps the CPU conversion
-        const AVRational sar = st->sample_aspect_ratio.num ? st->sample_aspect_ratio : st->codecpar->sample_aspect_ratio;
-        const bool square = sar.num == 0 || sar.num == sar.den;
-        rawLive_ = rawToGpu && square && st->codecpar->color_trc != AVCOL_TRC_ARIB_STD_B67;
-    } else {
-        rawLive_ = false;
-    }
-    if (aIndex_ >= 0) {
-        AVStream* st = fmt_->streams[aIndex_];
-        aTimeBase_ = av_q2d(st->time_base);
-        const AVCodec* codec = avcodec_find_decoder(st->codecpar->codec_id);
-        actx_ = codec ? avcodec_alloc_context3(codec) : nullptr;
-        if (actx_) {
-            avcodec_parameters_to_context(actx_, st->codecpar);
-            actx_->pkt_timebase = st->time_base;
-            if (avcodec_open2(actx_, codec, nullptr) < 0) avcodec_free_context(&actx_);
-        }
-        if (actx_) {
-            info_.hasAudio = true;
-            info_.audioCodec = avcodec_get_name(st->codecpar->codec_id);
-        } else aIndex_ = -1;
-    }
-
-    quit_ = false; eof_ = false; endedFired_ = false; playing_ = false;
-    serial_ = 1; seekReq_ = -1.0; seekTarget_ = 0.0; showOne_ = true; rawReset_ = true;
-    vpkts_.abort = apkts_.abort = false;
-    clock_.setRunning(false);
-    clock_.set(0.0);
-    demux_ = std::thread([this] { threadName("vx-demux"); demuxLoop(); });
-    if (vIndex_ >= 0) {
-        vdec_ = std::thread([this] { threadName("vx-vdecode"); videoLoop(); });
-        render_ = std::thread([this] { threadName("vx-render"); renderLoop(); });
-    }
-    if (aIndex_ >= 0) adec_ = std::thread([this] { threadName("vx-adecode"); audioLoop(); });
-    return true;
-}
-
 void MediaEngine::joinAll() {
     quit_ = true;
-    for (PacketQueue* q : {&vpkts_, &apkts_}) {
-        std::lock_guard l(q->m);
-        q->abort = true;
-        q->cv.notify_all();
-    }
     { std::lock_guard l(gate_m_); gate_cv_.notify_all(); }
     { std::lock_guard l(fq_m_); fq_cv_.notify_all(); }
     { std::lock_guard l(pace_m_); pace_cv_.notify_all(); }
-    for (std::thread* t : {&demux_, &vdec_, &adec_, &render_, &capThread_, &capAudioThread_, &pacer_})
+    for (std::thread* t : {&render_, &capThread_, &capAudioThread_, &pacer_})
         if (t->joinable()) t->join();
 }
 
 void MediaEngine::close() {
-    if (!fmt_ && !live_) return;
+    if (!live_) return;
     joinAll();
     // The pacer can stop before the capture thread hands it its last picture: that picture (and its driver buffer)
     // would stay in paced_, and the buffer's mapping keeps the device file open, so the next open of the card fails
-    // as "in use" (seen when the benchmark switches modes). Everything the pacer had is let go here.
+    // as "in use" (seen when the signal test switches modes). Everything the pacer had is let go here.
     {
         std::lock_guard l(pace_m_);
         for (auto& p : paced_) { p.frame.hold.reset(); p.frame.ext = nullptr; }
@@ -274,46 +72,8 @@ void MediaEngine::close() {
     { std::lock_guard l(capM_); cap_.reset(); }
     live_ = false;
     rawLive_ = false;
-    clearQueue(vpkts_);
-    clearQueue(apkts_);
     { std::lock_guard l(fq_m_); frames_.clear(); }
-    if (vctx_) avcodec_free_context(&vctx_);
-    if (actx_) avcodec_free_context(&actx_);
-    if (hwDevice_) av_buffer_unref(&hwDevice_);
-    subs_.reset();
-    { std::lock_guard l(tracksM_); audioTracks_.clear(); }
-    avformat_close_input(&fmt_);
-    vIndex_ = aIndex_ = -1;
     playing_ = false;
-}
-
-// ------------------------------------------------------------------ queues
-
-void MediaEngine::pushPacket(PacketQueue& q, Pkt p) {
-    std::lock_guard l(q.m);
-    if (p.pkt) { q.bytes += size_t(p.pkt->size); }
-    if (p.kind == Pkt::Data) ++q.dataCount;
-    q.q.push_back(p);
-    q.cv.notify_one();
-}
-
-bool MediaEngine::popPacket(PacketQueue& q, Pkt& out) {
-    std::unique_lock l(q.m);
-    q.cv.wait(l, [&] { return !q.q.empty() || q.abort; });
-    if (q.abort) return false;
-    out = q.q.front();
-    q.q.pop_front();
-    if (out.pkt) q.bytes -= size_t(out.pkt->size);
-    if (out.kind == Pkt::Data) --q.dataCount;
-    return true;
-}
-
-void MediaEngine::clearQueue(PacketQueue& q) {
-    std::lock_guard l(q.m);
-    for (Pkt& p : q.q) if (p.pkt) av_packet_free(&p.pkt);
-    q.q.clear();
-    q.bytes = 0;
-    q.dataCount = 0;
 }
 
 bool MediaEngine::openCapture(const std::string& devicePath, const CaptureMode& mode, const std::string& audioSource,
@@ -330,15 +90,13 @@ bool MediaEngine::openCapture(const std::string& devicePath, const CaptureMode& 
     info_.width = cap_->width();
     info_.height = cap_->height();
     info_.fps = cap_->fps();
-    info_.videoCodec = CaptureSource::isScreenCast(devicePath) ? "PipeWire" : CaptureSource::isDemo(devicePath) ? "Demo"
-                    : CaptureSource::isMoonlight(devicePath) ? "Moonlight" : CaptureSource::isGfn(devicePath) ? "GeForce NOW" : CaptureSource::isWeb(devicePath) ? "Streaming" : CaptureSource::isXcloud(devicePath) ? "Xbox Cloud" : CaptureSource::isRemotePlay(devicePath) ? "Remote Play" : CaptureSource::isRetro(devicePath) ? "Libretro"
-                    : fourccName(mode.fourcc);
+    info_.videoCodec = CaptureSource::isScreenCast(devicePath) ? "PipeWire" : fourccName(mode.fourcc);
     info_.audioCodec = audioSource.empty() ? "" : "live";
     capAudioSource_ = audioSource;
     capPath_ = devicePath;
     capMode_ = mode;
-    quit_ = false; endedFired_ = false; eof_ = false; showOne_ = false;
-    serial_ = 1; vpkts_.abort = apkts_.abort = false;
+    quit_ = false;
+    serial_ = 1;
     { std::lock_guard l(fq_m_); frames_.clear(); }
     liveStart_ = steady::now();
     live_ = true;
@@ -405,10 +163,7 @@ void MediaEngine::captureLoop() {
     };
     clk::time_point lastReopen{};
     // A shared window/screen only sends a picture when something changes, and cannot be reopened once it is gone.
-    // (the demo scene behaves the same way: no reopening, and nothing to wait for while its world is built)
-    // (Remote Play too: its errors are the console's own reasons, and reconnecting is the user's choice)
-    const bool screenCast = CaptureSource::isScreenCast(capPath_) || CaptureSource::isDemo(capPath_) || CaptureSource::isRemotePlay(capPath_)
-                            || CaptureSource::isRetro(capPath_);
+    const bool screenCast = CaptureSource::isScreenCast(capPath_);
     while (!quit_) {
         std::string err;
         const bool toGpu = rawLive_.load();
@@ -547,8 +302,8 @@ static int qEnvIntOr(const char* name, int fallback) {
 void MediaEngine::captureAudioLoop() {
     constexpr int kRate = 48000;
     // Low-latency pass-through: 5 ms blocks in, ~20 ms queued out (was 20 / 50 ms). PipeWire (pipewire-pulse) lowers
-    // its graph quantum to match. VEYAMUX_AUDIO_MS=<block ms> trades latency for robustness on busy systems.
-    const int blockMs = std::clamp(qEnvIntOr("VEYAMUX_AUDIO_MS", 5), 2, 40);
+    // its graph quantum to match. VEYAMOOX_AUDIO_MS=<block ms> trades latency for robustness on busy systems.
+    const int blockMs = std::clamp(qEnvIntOr("VEYAMOOX_AUDIO_MS", 5), 2, 40);
     const int queueMs = std::max(20, blockMs * 4);
     pa_sample_spec ss{PA_SAMPLE_S16LE, kRate, 2};
     pa_buffer_attr rattr;
@@ -560,19 +315,14 @@ void MediaEngine::captureAudioLoop() {
     pattr.prebuf = uint32_t(pa_usec_to_bytes(pa_usec_t(blockMs) * 2000, &ss));   // start playing after two blocks
     pattr.minreq = uint32_t(pa_usec_to_bytes(pa_usec_t(blockMs) * 1000, &ss));
     int err = 0;
-    // "@demo": the demo scene's own sound, made here instead of recorded (paced by the playback stream)
-    // ("@ps": PlayStation Remote Play's sound, received over the network)
-    const bool psSound = capAudioSource_ == "@ps";
-    const bool retroSound = capAudioSource_ == "@retro";   // a game's sound (Libretro.h)
-    const bool demoSound = capAudioSource_ == "@demo" || psSound || retroSound;
     const char* dev = capAudioSource_ == "@default" ? nullptr : capAudioSource_.c_str();
-    pa_simple* rec = demoSound ? nullptr : pa_simple_new(nullptr, "VeyAmux", PA_STREAM_RECORD, dev, "capture", &ss, nullptr, &rattr, &err);
-    if (!rec && !demoSound) { if (cb_.onGpuMessage) cb_.onGpuMessage(std::string("Capture audio unavailable: ") + pa_strerror(err)); return; }
+    pa_simple* rec = pa_simple_new(nullptr, "VeyAmoox", PA_STREAM_RECORD, dev, "capture", &ss, nullptr, &rattr, &err);
+    if (!rec) { if (cb_.onGpuMessage) cb_.onGpuMessage(std::string("Capture audio unavailable: ") + pa_strerror(err)); return; }
     int sinkGen = sinkGen_.load();
     std::string sink = sinkName();
-    pa_simple* out = pa_simple_new(nullptr, "VeyAmux", PA_STREAM_PLAYBACK, sink.empty() ? nullptr : sink.c_str(), "capture playback", &ss, nullptr, &pattr, &err);
+    pa_simple* out = pa_simple_new(nullptr, "VeyAmoox", PA_STREAM_PLAYBACK, sink.empty() ? nullptr : sink.c_str(), "capture playback", &ss, nullptr, &pattr, &err);
     if (!out && !sink.empty())   // the chosen device is gone: system default
-        out = pa_simple_new(nullptr, "VeyAmux", PA_STREAM_PLAYBACK, nullptr, "capture playback", &ss, nullptr, &pattr, &err);
+        out = pa_simple_new(nullptr, "VeyAmoox", PA_STREAM_PLAYBACK, nullptr, "capture playback", &ss, nullptr, &pattr, &err);
     Leveler leveler;
     if (!out) {
         if (cb_.onGpuMessage) cb_.onGpuMessage(std::string("Audio output unavailable: ") + pa_strerror(err));
@@ -585,13 +335,8 @@ void MediaEngine::captureAudioLoop() {
     size_t lineHead = 0, lineFill = 0;
     int tick = 0;
     while (!quit_) {
-        if (psSound && CaptureSource::isMoonlight(capPath_)) moonlight::audio(buf.data(), int(buf.size() / 2));
-        else if (psSound && CaptureSource::isXcloud(capPath_)) xcloud::audio(buf.data(), int(buf.size() / 2));
-        else if (psSound) remoteplay::audio(buf.data(), int(buf.size() / 2));
-        else if (retroSound) retro::audio(buf.data(), int(buf.size() / 2));
-        else if (demoSound) demo::audio(buf.data(), int(buf.size() / 2));
-        else if (pa_simple_read(rec, buf.data(), buf.size() * 2, &err) < 0) break;
-        if (!playing_.load()) { if (demoSound) std::this_thread::sleep_for(std::chrono::milliseconds(blockMs)); continue; }
+        if (pa_simple_read(rec, buf.data(), buf.size() * 2, &err) < 0) break;
+        if (!playing_.load()) continue;
         if (cb_.onAudio)   // the block started one block ago and is heard after the audio delay
             cb_.onAudio(buf.data(), int(buf.size() / 2),
                         std::chrono::steady_clock::now() - std::chrono::milliseconds(blockMs - std::max(0, audioDelayMs_.load())));
@@ -602,7 +347,7 @@ void MediaEngine::captureAudioLoop() {
         if (sinkGen != sinkGen_.load()) {   // output device changed
             sinkGen = sinkGen_.load();
             sink = sinkName();
-            pa_simple* n = pa_simple_new(nullptr, "VeyAmux", PA_STREAM_PLAYBACK, sink.empty() ? nullptr : sink.c_str(), "capture playback", &ss, nullptr, &pattr, &err);
+            pa_simple* n = pa_simple_new(nullptr, "VeyAmoox", PA_STREAM_PLAYBACK, sink.empty() ? nullptr : sink.c_str(), "capture playback", &ss, nullptr, &pattr, &err);
             if (n) { pa_simple_free(out); out = n; }
         }
         const size_t want = size_t(std::max(0, audioDelayMs_.load())) * (kRate / 1000) * 2;   // samples (both channels)
@@ -628,34 +373,19 @@ void MediaEngine::captureAudioLoop() {
 
 void MediaEngine::play() {
     if (!isOpen()) return;
-    if (!live_ && eof_ && endedFired_) seek(0.0);
     playing_ = true;
-    clock_.setRunning(true);
     std::lock_guard l(gate_m_);
     gate_cv_.notify_all();
 }
 
 void MediaEngine::pause() {
     playing_ = false;
-    clock_.setRunning(false);
-    std::lock_guard l(gate_m_);
-    gate_cv_.notify_all();
-}
-
-void MediaEngine::seek(double s) {
-    if (!fmt_ || live_) return;
-    s = std::max(0.0, info_.duration > 0 ? std::min(s, std::max(0.0, info_.duration - 0.05)) : s);
-    seekReq_ = s;
-    clock_.set(s);                       // UI shows the target immediately
     std::lock_guard l(gate_m_);
     gate_cv_.notify_all();
 }
 
 double MediaEngine::position() const {
-    if (live_) return secs(steady::now() - liveStart_);
-    double p = const_cast<MediaEngine*>(this)->clock_.get();
-    if (info_.duration > 0) p = std::min(p, info_.duration);
-    return std::max(0.0, p);
+    return live_ ? secs(steady::now() - liveStart_) : 0.0;
 }
 
 void MediaEngine::setEnhance(const EnhanceSettings& s) {
@@ -677,383 +407,6 @@ EngineStats MediaEngine::stats() const {
 }
 std::string MediaEngine::gpuName() const { return gpuName_; }
 
-// ------------------------------------------------------------------ demux
-
-void MediaEngine::demuxLoop() {
-    auto wait = [&] {
-        std::unique_lock l(gate_m_);
-        gate_cv_.wait_for(l, std::chrono::milliseconds(10));
-    };
-    auto stat = [](PacketQueue& q, size_t& bytes, size_t& count) {
-        std::lock_guard l(q.m);
-        bytes = q.bytes; count = q.dataCount;
-    };
-    while (!quit_) {
-        const double s = seekReq_.exchange(-1.0);
-        if (s >= 0.0) {
-            const int64_t ts = int64_t((s + startTime_) * AV_TIME_BASE);
-            if (av_seek_frame(fmt_, -1, ts, AVSEEK_FLAG_BACKWARD) >= 0) {
-                const int ser = ++serial_;
-                seekTarget_ = s;
-                clearQueue(vpkts_);
-                clearQueue(apkts_);
-                { std::lock_guard l(fq_m_); frames_.clear(); fq_cv_.notify_all(); }
-                if (vIndex_ >= 0) pushPacket(vpkts_, {nullptr, ser, Pkt::Flush});
-                if (aIndex_ >= 0) pushPacket(apkts_, {nullptr, ser, Pkt::Flush});
-                subs_.flush();
-                eof_ = false;
-                endedFired_ = false;
-                showOne_ = !playing_.load();
-                clock_.set(s);
-            }
-        }
-        if (eof_) { wait(); continue; }
-        size_t vb = 0, vc = 0, ab = 0, ac = 0;
-        stat(vpkts_, vb, vc);
-        stat(apkts_, ab, ac);
-        const bool vEnough = vIndex_ < 0 || vc >= 48;
-        const bool aEnough = aIndex_ < 0 || ac >= 96;
-        if (vb + ab > kMaxQueueBytes || (vEnough && aEnough)) { wait(); continue; }
-
-        AVPacket* pkt = av_packet_alloc();
-        const int r = av_read_frame(fmt_, pkt);
-        if (r < 0) {
-            av_packet_free(&pkt);
-            if (r != AVERROR_EOF && r != AVERROR(EAGAIN)) {
-                if (cb_.onError) cb_.onError("Read error: " + avErr(r));
-            }
-            if (r != AVERROR(EAGAIN)) {
-                eof_ = true;
-                if (vIndex_ >= 0) pushPacket(vpkts_, {nullptr, serial_.load(), Pkt::Eof});
-                if (aIndex_ >= 0) pushPacket(apkts_, {nullptr, serial_.load(), Pkt::Eof});
-            }
-            continue;
-        }
-        if (pkt->stream_index == vIndex_) pushPacket(vpkts_, {pkt, serial_.load(), Pkt::Data});
-        else if (pkt->stream_index == aIndex_) pushPacket(apkts_, {pkt, serial_.load(), Pkt::Data});
-        else {
-            if (pkt->stream_index == subs_.selectedStream()) subs_.feed(pkt);   // subtitles: decoded here, ahead of time
-            av_packet_free(&pkt);
-        }
-    }
-}
-
-// ------------------------------------------------------------------ video decode
-
-void MediaEngine::videoLoop() {
-    AVFrame* f = av_frame_alloc();
-    AVFrame* sw = av_frame_alloc();
-    SwsContext* sws = nullptr;
-    int serial = serial_.load();
-    double lastPts = 0.0;
-    bool hwTried = false;
-    const double frameDur = info_.fps > 0 ? 1.0 / info_.fps : 1.0 / 30.0;
-
-    SwsContext* swsRaw = nullptr;
-    auto queueFrame = [&](std::shared_ptr<Frame> fr, int serial) {
-        std::unique_lock l(fq_m_);
-        fq_cv_.wait(l, [&] { return quit_ || int(frames_.size()) < kMaxVideoFrames || serial != serial_.load(); });
-        if (quit_) return;
-        if (serial == serial_.load()) frames_.push_back(std::move(fr));
-        fq_cv_.notify_all();
-    };
-    // Straight to the GPU (rawLive_): NV12 for 8-bit 4:2:0 in limited range (VA-API gives it as is), P010 for PQ HDR,
-    // RGBA for everything else (converted here as before). The GPU path assumes limited range and BT.709 from 720p up
-    // (BT.601 below), as for capture cards; other video goes the RGBA way.
-    auto deliverRaw = [&](AVFrame* src, double pts, int serial, int hdr) -> bool {
-        const int w = src->width & ~1, h = src->height & ~1;
-        const auto fmt = AVPixelFormat(src->format);
-        const bool limited = src->color_range != AVCOL_RANGE_JPEG && fmt != AV_PIX_FMT_YUVJ420P;
-        const bool hd = h >= 720 || w >= 1280;
-        const bool matrixOk = src->colorspace == AVCOL_SPC_UNSPECIFIED || (hd ? src->colorspace == AVCOL_SPC_BT709
-                              : (src->colorspace == AVCOL_SPC_BT470BG || src->colorspace == AVCOL_SPC_SMPTE170M));
-        const AVPixFmtDescriptor* d = av_pix_fmt_desc_get(fmt);
-        const bool yuv420 = d && !(d->flags & AV_PIX_FMT_FLAG_RGB) && d->log2_chroma_w == 1 && d->log2_chroma_h == 1;
-        auto fr = std::make_shared<Frame>();
-        fr->w = w; fr->h = h; fr->pts = pts; fr->serial = serial; fr->aspect = double(w) / h;
-        fr->pool = pool_;
-        AVPixelFormat dstFmt;
-        if (hdr == 1) { dstFmt = AV_PIX_FMT_P010LE; fr->fmt = RawFrame::P010; fr->stride = w * 2; fr->hdr = 1; }
-        else if (yuv420 && limited && matrixOk) { dstFmt = AV_PIX_FMT_NV12; fr->fmt = RawFrame::NV12; fr->stride = w; }
-        else { dstFmt = AV_PIX_FMT_RGBA; fr->fmt = RawFrame::RGBA; fr->stride = w * 4; }
-        const size_t bytes = fr->fmt == RawFrame::RGBA ? size_t(fr->stride) * h : size_t(fr->stride) * h * 3 / 2;
-        fr->rgba = pool_->take(bytes);
-        uint8_t* y = fr->rgba.data();
-        uint8_t* uv = y + size_t(fr->stride) * h;
-        if (fmt == dstFmt) {   // NV12 / P010 already (VA-API): copy the rows
-            const size_t row = size_t(w) * (dstFmt == AV_PIX_FMT_P010LE ? 2 : 1);
-            for (int r = 0; r < h; ++r) std::memcpy(y + size_t(r) * fr->stride, src->data[0] + size_t(r) * src->linesize[0], row);
-            for (int r = 0; r < h / 2; ++r) std::memcpy(uv + size_t(r) * fr->stride, src->data[1] + size_t(r) * src->linesize[1], row);
-        } else {
-            swsRaw = sws_getCachedContext(swsRaw, src->width, src->height, fmt, w, h, dstFmt, SWS_BILINEAR, nullptr, nullptr, nullptr);
-            if (!swsRaw) return false;
-            if (dstFmt == AV_PIX_FMT_RGBA) {
-                int cs = hd ? SWS_CS_ITU709 : SWS_CS_ITU601;
-                if (src->colorspace == AVCOL_SPC_BT709) cs = SWS_CS_ITU709;
-                else if (src->colorspace == AVCOL_SPC_BT470BG || src->colorspace == AVCOL_SPC_SMPTE170M) cs = SWS_CS_ITU601;
-                else if (src->colorspace == AVCOL_SPC_BT2020_NCL || src->colorspace == AVCOL_SPC_BT2020_CL) cs = SWS_CS_BT2020;
-                sws_setColorspaceDetails(swsRaw, sws_getCoefficients(cs), limited ? 0 : 1, sws_getCoefficients(SWS_CS_DEFAULT), 1, 0,
-                                         1 << 16, 1 << 16);
-            }
-            uint8_t* dst[4] = {y, dstFmt == AV_PIX_FMT_RGBA ? nullptr : uv, nullptr, nullptr};
-            int dstStride[4] = {fr->stride, dstFmt == AV_PIX_FMT_RGBA ? 0 : fr->stride, 0, 0};
-            sws_scale(swsRaw, src->data, src->linesize, 0, src->height, dst, dstStride);
-        }
-        queueFrame(std::move(fr), serial);
-        return true;
-    };
-    auto deliver = [&](AVFrame* src) -> bool {
-        // returns false when a fatal conversion problem occurred
-        double pts;
-        const int64_t bt = src->best_effort_timestamp;
-        pts = bt == AV_NOPTS_VALUE ? lastPts + frameDur : double(bt) * vTimeBase_ - startTime_;
-        lastPts = pts;
-        if (serial != serial_.load()) return true;
-        if (pts < seekTarget_.load() - 0.001) return true;           // accurate seek: skip pre-roll frames
-        const int w = src->width, h = src->height;
-        if (w <= 0 || h <= 0) return true;
-        // HDR video (PQ / HLG) keeps 16 bits per channel for the GPU's tone mapping; everything else becomes RGBA8.
-        const int hdr = src->color_trc == AVCOL_TRC_SMPTE2084 ? 1 : (src->color_trc == AVCOL_TRC_ARIB_STD_B67 ? 2 : 0);
-        sws = sws_getCachedContext(sws, w, h, AVPixelFormat(src->format), w, h, hdr ? AV_PIX_FMT_RGBA64LE : AV_PIX_FMT_RGBA,
-                                   SWS_BILINEAR, nullptr, nullptr, nullptr);
-        if (!sws) return false;
-        int cs = SWS_CS_DEFAULT;
-        switch (src->colorspace) {
-        case AVCOL_SPC_BT709: cs = SWS_CS_ITU709; break;
-        case AVCOL_SPC_BT470BG: case AVCOL_SPC_SMPTE170M: cs = SWS_CS_ITU601; break;
-        case AVCOL_SPC_BT2020_NCL: case AVCOL_SPC_BT2020_CL: cs = SWS_CS_BT2020; break;
-        default: cs = (h >= 720 || w >= 1280) ? SWS_CS_ITU709 : SWS_CS_ITU601; break;
-        }
-        const int srcRange = src->color_range == AVCOL_RANGE_JPEG ? 1 : 0;
-        sws_setColorspaceDetails(sws, sws_getCoefficients(cs), srcRange, sws_getCoefficients(SWS_CS_DEFAULT), 1, 0,
-                                 1 << 16, 1 << 16);
-        if (rawLive_.load()) return deliverRaw(src, pts, serial, hdr);
-        auto fr = std::make_shared<Frame>();
-        const int bpp = hdr ? 8 : 4;
-        fr->hdr = hdr;
-        fr->pool = pool_;
-        fr->rgba = pool_->take(size_t(w) * h * bpp);
-        uint8_t* dst[4] = {fr->rgba.data(), nullptr, nullptr, nullptr};
-        int dstStride[4] = {w * bpp, 0, 0, 0};
-        sws_scale(sws, src->data, src->linesize, 0, h, dst, dstStride);
-        fr->w = w; fr->h = h; fr->pts = pts; fr->serial = serial;
-        const AVRational sar = av_guess_sample_aspect_ratio(fmt_, fmt_->streams[vIndex_], src);
-        fr->aspect = (sar.num > 0 && sar.den > 0) ? (double(w) * sar.num / sar.den) / h : double(w) / h;
-        queueFrame(std::move(fr), serial);
-        return true;
-    };
-
-    auto drain = [&] {
-        while (!quit_) {
-            int r = avcodec_receive_frame(vctx_, f);
-            if (r < 0) break;
-            AVFrame* use = f;
-            if (f->format == AV_PIX_FMT_VAAPI) {
-                av_frame_unref(sw);
-                if (av_hwframe_transfer_data(sw, f, 0) < 0) {
-                    // Hardware path unusable -> fall back to software decoding for the rest of the file.
-                    av_frame_unref(f);
-                    std::string e;
-                    if (!hwTried) {
-                        hwTried = true;
-                        openVideoDecoder(false, e);
-                        hwActive_ = false;
-                    }
-                    break;
-                }
-                av_frame_copy_props(sw, f);
-                use = sw;
-                hwActive_ = true;
-            }
-            deliver(use);
-            av_frame_unref(f);
-        }
-    };
-
-    while (!quit_) {
-        Pkt p;
-        if (!popPacket(vpkts_, p)) break;
-        if (p.kind == Pkt::Flush) {
-            serial = p.serial;
-            avcodec_flush_buffers(vctx_);
-            continue;
-        }
-        if (p.kind == Pkt::Eof) {
-            avcodec_send_packet(vctx_, nullptr);
-            drain();
-            auto eos = std::make_shared<Frame>();
-            eos->eos = true;
-            eos->serial = serial;
-            std::unique_lock l(fq_m_);
-            fq_cv_.wait(l, [&] { return quit_ || int(frames_.size()) < kMaxVideoFrames + 1 || serial != serial_.load(); });
-            if (serial == serial_.load()) frames_.push_back(eos);
-            fq_cv_.notify_all();
-            continue;
-        }
-        if (p.serial != serial_.load() || p.serial != serial) { av_packet_free(&p.pkt); continue; }
-        int r = avcodec_send_packet(vctx_, p.pkt);
-        av_packet_free(&p.pkt);
-        if (r < 0 && r != AVERROR(EAGAIN) && r != AVERROR_EOF) continue;
-        drain();
-    }
-    sws_freeContext(sws);
-    sws_freeContext(swsRaw);
-    av_frame_free(&f);
-    av_frame_free(&sw);
-}
-
-// ------------------------------------------------------------------ audio (decode + output)
-
-void MediaEngine::audioLoop() {
-    constexpr int kRate = 48000;
-    pa_simple* pa = nullptr;
-    bool paFailed = false;
-    Leveler fileLeveler;
-    int fileSinkGen = sinkGen_.load();
-    int outCh = 2;   // 2, or 6 (5.1: FL FR FC LFE RL RR) for a surround film with surround on
-    auto openPa = [&] {
-        if (pa || paFailed) return;
-        pa_sample_spec ss{PA_SAMPLE_S16LE, kRate, uint8_t(outCh)};
-        pa_channel_map map;
-        pa_channel_map_init_stereo(&map);
-        if (outCh == 6) {
-            map.channels = 6;
-            const pa_channel_position_t pos[6] = {PA_CHANNEL_POSITION_FRONT_LEFT, PA_CHANNEL_POSITION_FRONT_RIGHT, PA_CHANNEL_POSITION_FRONT_CENTER,
-                                                  PA_CHANNEL_POSITION_LFE, PA_CHANNEL_POSITION_REAR_LEFT, PA_CHANNEL_POSITION_REAR_RIGHT};
-            for (int i = 0; i < 6; ++i) map.map[i] = pos[i];
-        }
-        pa_buffer_attr attr;
-        attr.maxlength = uint32_t(-1);
-        attr.tlength = uint32_t(pa_usec_to_bytes(60000, &ss));
-        attr.prebuf = uint32_t(-1);
-        attr.minreq = uint32_t(-1);
-        attr.fragsize = uint32_t(-1);
-        int err = 0;
-        const std::string sk = sinkName();
-        pa = pa_simple_new(nullptr, "VeyAmux", PA_STREAM_PLAYBACK, sk.empty() ? nullptr : sk.c_str(), "playback", &ss, &map, &attr, &err);
-        if (!pa && !sk.empty()) pa = pa_simple_new(nullptr, "VeyAmux", PA_STREAM_PLAYBACK, nullptr, "playback", &ss, &map, &attr, &err);
-        if (!pa) {
-            paFailed = true;
-            if (cb_.onGpuMessage) cb_.onGpuMessage(std::string("Audio unavailable: ") + pa_strerror(err));
-        }
-    };
-
-    AVFrame* f = av_frame_alloc();
-    SwrContext* swr = nullptr;
-    AVChannelLayout outLayout;
-    av_channel_layout_default(&outLayout, 2);
-    int curFmt = -1, curRate = -1, curCh = -1;
-    int serial = serial_.load();
-    double lastEnd = 0.0;
-    std::vector<int16_t> buf;
-
-    auto consume = [&] {
-        while (!quit_) {
-            if (avcodec_receive_frame(actx_, f) < 0) break;
-            const double dur = double(f->nb_samples) / std::max(1, f->sample_rate);
-            const int64_t bt = f->best_effort_timestamp;
-            const double pts = bt == AV_NOPTS_VALUE ? lastEnd : double(bt) * aTimeBase_ - startTime_;
-            lastEnd = pts + dur;
-            if (serial != serial_.load() || pts + dur < seekTarget_.load()) { av_frame_unref(f); continue; }
-            // 5.1 out for a film with 5.1 or more, when surround is on (the sound server mixes it down for stereo devices)
-            const int wantCh = surround_.load() && f->ch_layout.nb_channels >= 6 ? 6 : 2;
-            if (wantCh != outCh) {
-                outCh = wantCh;
-                av_channel_layout_uninit(&outLayout);
-                if (outCh == 6) outLayout = AV_CHANNEL_LAYOUT_5POINT1_BACK;
-                else av_channel_layout_default(&outLayout, 2);
-                if (pa) { pa_simple_free(pa); pa = nullptr; }
-                paFailed = false;
-                curFmt = -1;
-            }
-            if (f->format != curFmt || f->sample_rate != curRate || f->ch_layout.nb_channels != curCh || !swr) {
-                swr_free(&swr);
-                swr_alloc_set_opts2(&swr, &outLayout, AV_SAMPLE_FMT_S16, kRate, &f->ch_layout, AVSampleFormat(f->format),
-                                    f->sample_rate, 0, nullptr);
-                if (!swr || swr_init(swr) < 0) { swr_free(&swr); av_frame_unref(f); continue; }
-                curFmt = f->format; curRate = f->sample_rate; curCh = f->ch_layout.nb_channels;
-            }
-            const int maxOut = swr_get_out_samples(swr, f->nb_samples);
-            buf.resize(size_t(std::max(maxOut, 1)) * size_t(outCh));
-            uint8_t* o[1] = {reinterpret_cast<uint8_t*>(buf.data())};
-            const int n = swr_convert(swr, o, maxOut, const_cast<const uint8_t**>(f->extended_data), f->nb_samples);
-            av_frame_unref(f);
-            if (n <= 0) continue;
-
-            // Wait while paused (or until a seek/quit).
-            {
-                std::unique_lock l(gate_m_);
-                gate_cv_.wait(l, [&] { return quit_ || playing_.load() || serial != serial_.load(); });
-            }
-            if (quit_ || serial != serial_.load()) continue;
-
-            std::vector<int16_t> tap;   // (stereo: the meter and recordings)
-            if (cb_.onAudio) {
-                if (outCh == 2) {
-                    tap.assign(buf.begin(), buf.begin() + n * 2);
-                } else {
-                    tap.resize(size_t(n) * 2);
-                    for (int i = 0; i < n; ++i) {
-                        const int16_t* s6 = &buf[size_t(i) * 6];
-                        const double c = s6[2] * 0.707;
-                        tap[size_t(i) * 2] = int16_t(std::clamp(std::lround((s6[0] + c + s6[4] * 0.707) * 0.6), -32768L, 32767L));
-                        tap[size_t(i) * 2 + 1] = int16_t(std::clamp(std::lround((s6[1] + c + s6[5] * 0.707) * 0.6), -32768L, 32767L));
-                    }
-                }
-            }
-            if (normalize_.load() && outCh == 2) fileLeveler.process(buf.data(), n, kRate);
-            if (fileSinkGen != sinkGen_.load() && pa) { fileSinkGen = sinkGen_.load(); pa_simple_free(pa); pa = nullptr; }   // output device changed
-            const float vol = muted_.load() ? 0.0f : volume_.load();
-            if (vol != 1.0f)
-                for (int i = 0; i < n * outCh; ++i)
-                    buf[size_t(i)] = int16_t(std::clamp(int(std::lround(buf[size_t(i)] * vol)), -32768, 32767));
-            openPa();
-            if (pa) {
-                int err = 0;
-                if (pa_simple_write(pa, buf.data(), size_t(n) * size_t(outCh) * 2, &err) < 0) { pa_simple_free(pa); pa = nullptr; paFailed = true; continue; }
-                const double lat = double(pa_simple_get_latency(pa, &err)) / 1e6;
-                if (serial == serial_.load() && playing_.load()) clock_.set(lastEnd - lat);
-                if (!tap.empty())   // the block ends 'lat' from now
-                    cb_.onAudio(tap.data(), n, std::chrono::steady_clock::now() +
-                                std::chrono::microseconds(int64_t((lat - double(n) / kRate) * 1e6)));
-            }
-        }
-    };
-
-    while (!quit_) {
-        Pkt p;
-        if (!popPacket(apkts_, p)) break;
-        if (p.kind == Pkt::Flush) {
-            serial = p.serial;
-            avcodec_flush_buffers(actx_);
-            if (swr) { swr_free(&swr); curFmt = -1; }
-            if (pa) { int e = 0; pa_simple_flush(pa, &e); }
-            continue;
-        }
-        if (p.kind == Pkt::Eof) {
-            avcodec_send_packet(actx_, nullptr);
-            consume();
-            if (pa) { int e = 0; pa_simple_drain(pa, &e); }
-            if (vIndex_ < 0 && !endedFired_.exchange(true)) {
-                playing_ = false;
-                clock_.setRunning(false);
-                clock_.set(info_.duration);
-                if (cb_.onEnded) cb_.onEnded();
-            }
-            continue;
-        }
-        if (p.serial != serial_.load() || p.serial != serial) { av_packet_free(&p.pkt); continue; }
-        const int r = avcodec_send_packet(actx_, p.pkt);
-        av_packet_free(&p.pkt);
-        if (r < 0 && r != AVERROR(EAGAIN)) continue;
-        consume();
-    }
-    if (pa) pa_simple_free(pa);
-    swr_free(&swr);
-    av_channel_layout_uninit(&outLayout);
-    av_frame_free(&f);
-}
-
 // ------------------------------------------------------------------ render (Vulkan chain)
 
 void MediaEngine::startGpu() {
@@ -1068,8 +421,8 @@ void MediaEngine::setFsr4Dir(const std::string& dir) {
 }
 
 void MediaEngine::ensureGpu() {
-    if (const char* n = std::getenv("VEYAMUX_NO_GPU"); n && std::string(n) == "1") {
-        if (cb_.onGpuMessage) cb_.onGpuMessage("GPU enhancement disabled (VEYAMUX_NO_GPU=1)");
+    if (const char* n = std::getenv("VEYAMOOX_NO_GPU"); n && std::string(n) == "1") {
+        if (cb_.onGpuMessage) cb_.onGpuMessage("GPU enhancement disabled (VEYAMOOX_NO_GPU=1)");
         return;
     }
     std::string err;
@@ -1094,9 +447,6 @@ void MediaEngine::ensureGpu() {
 void MediaEngine::renderLoop() {
     if (!rawLive_.load()) startGpu();   // straight to the GPU: the window's Vulkan device does the work
     std::vector<uint8_t> out;
-    // Timeline of the previous frame (render thread only): temporal passes reset across seeks and jumps.
-    double prevPts = 0.0;
-    int prevSerial = 0;
     auto lastArrival = steady::now();
 
     auto napGate = [&](double seconds) {
@@ -1164,7 +514,7 @@ void MediaEngine::renderLoop() {
         return done;
     };
     while (!quit_) {
-        if (!playing_.load() && !showOne_.load()) {
+        if (!playing_.load()) {
             // (straight to the GPU: LiveVulkan redraws the paused picture itself when the settings change)
             if (redraw_.exchange(false) && lastFrame_ && !rawLive_.load()) {
                 if (chain_) chain_->resetHistory();
@@ -1193,55 +543,6 @@ void MediaEngine::renderLoop() {
             continue;
         }
 
-        // ------------------------------------------------------------ file playback: audio clock
-        std::shared_ptr<Frame> f;
-        {
-            std::unique_lock l(fq_m_);
-            fq_cv_.wait_for(l, std::chrono::milliseconds(20), [&] { return quit_ || !frames_.empty(); });
-            if (frames_.empty()) continue;
-            f = frames_.front();
-        }
-        auto popFront = [&] {
-            std::lock_guard l(fq_m_);
-            if (!frames_.empty() && frames_.front() == f) frames_.pop_front();
-            fq_cv_.notify_all();
-        };
-        if (f->serial != serial_.load()) { popFront(); continue; }
-        if (f->eos) {
-            popFront();
-            playing_ = false;
-            clock_.setRunning(false);
-            clock_.set(info_.duration);
-            showOne_ = false;
-            if (!endedFired_.exchange(true) && cb_.onEnded) cb_.onEnded();
-            continue;
-        }
-        const double gap = f->pts - prevPts;
-        if (!showOne_.load()) {
-            // audio offset: a positive value shows the picture earlier against the audio clock (= sound later)
-            const double delay = f->pts - audioDelayMs_.load() * 0.001 - clock_.get();
-            if (delay > 0.004) { napGate(delay); continue; }
-            size_t pending;
-            { std::lock_guard l(fq_m_); pending = frames_.size(); }
-            if (f->pts - clock_.get() < -0.15 && pending > 1) {
-                popFront();
-                std::lock_guard l(stat_m_);
-                ++stats_.dropped;
-                continue;
-            }
-        }
-        popFront();
-        lastFrame_ = f;
-        redraw_ = false;
-        // Temporal passes (FSR upscaling, temporal denoising) must not blend across a seek or a jump in the timeline.
-        if (f->serial != prevSerial || gap <= 0.0 || gap > 1.0) {
-            if (chain_) chain_->resetHistory();
-            rawReset_ = true;
-        }
-        present(f, float(std::max(gap, 0.0) * 1000.0));
-        prevPts = f->pts;
-        prevSerial = f->serial;
-        showOne_ = false;
     }
     lastFrame_.reset();
 }
@@ -1273,4 +574,4 @@ double MediaEngine::pacingRepairShare() {
     return t ? double(r) / double(t) : 0.0;
 }
 
-} // namespace veyamux
+} // namespace veyamoox

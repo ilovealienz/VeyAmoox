@@ -1,9 +1,9 @@
-// VeyAmux for Linux: what the Retro TV looks other than CRT-Geom share (LxCrtLottes, LxCrtEasymode, LxZfastCrt,
+// VeyAmoox for Linux: what the Retro TV looks other than CRT-Geom share (LxCrtLottes, LxCrtEasymode, LxZfastCrt,
 // LxZfastLcd). Each is a port of a libretro slang shader (libretro/slang-shaders commit 04d615b) to a compute shader:
 // one thread per output pixel, the vertex stage worked out per pixel, the same parameters as the libretro preset.
 //
-// The game's own pixel grid (libretro's SourceSize) is "simSize": the source, or the lines VeyAmux simulates (240 /
-// 480) on a capture card's scaled-up picture, where each simulated pixel averages the source rows it covers. VeyAmux
+// The game's own pixel grid (libretro's SourceSize) is "simSize": the source, or the lines VeyAmoox simulates (240 /
+// 480) on a capture card's scaled-up picture, where each simulated pixel averages the source rows it covers. VeyAmoox
 // works in linear light: the shaders get the source gamma-encoded (2.2) as libretro hands it to them, and their result
 // (meant for a 2.2 display) goes back to linear light.
 cbuffer RetroParams : register(b0) {

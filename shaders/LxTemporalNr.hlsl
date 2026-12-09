@@ -1,4 +1,4 @@
-// VeyAmux for Linux: temporal denoiser - motion-compensated recursive average.
+// VeyAmoox for Linux: temporal denoiser - motion-compensated recursive average.
 // The previous result (t1) is fetched where this pixel was in the previous frame (motion t2 from MotionEstimator:
 // current pixel p was at p + mv), with Catmull-Rom sampling so repeated resampling does not blur, clamped to what the
 // current 3x3 neighbourhood allows (plus the noise level) so wrong motion cannot drag old content along, and blended

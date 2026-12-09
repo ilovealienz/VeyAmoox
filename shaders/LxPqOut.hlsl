@@ -1,4 +1,4 @@
-// VeyAmux for Linux: HDR display output. Linear working image (1.0 = nitsScale nits) -> PQ-coded BT.2020 RGBA8 with a little
+// VeyAmoox for Linux: HDR display output. Linear working image (1.0 = nitsScale nits) -> PQ-coded BT.2020 RGBA8 with a little
 // dither (8-bit PQ steps would otherwise band in smooth gradients). Qt's scRGB swapchain gets the light back through
 // a small Qt Quick shader (qml/shaders/pq_video.frag).
 #include "PqCode.hlsli"

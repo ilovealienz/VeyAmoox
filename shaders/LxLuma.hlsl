@@ -1,4 +1,4 @@
-// VeyAmux for Linux: luma pyramid for the motion estimator of AMD FSR 3.1 upscaling.
+// VeyAmoox for Linux: luma pyramid for the motion estimator of AMD FSR 3.1 upscaling.
 //   mode 0: linear RGB (t0, RGBA16F) -> perceptual luma (u0, R16F), same size
 //   mode 1: luma level k (t1) -> level k+1 (u0), 2x2 box filter (odd edges clamp)
 cbuffer LumaParams : register(b0) { uint dstW; uint dstH; uint srcW; uint srcH; uint mode; uint p0; uint p1; uint p2; };

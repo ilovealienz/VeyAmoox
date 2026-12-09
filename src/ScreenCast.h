@@ -1,4 +1,4 @@
-// VeyAmux for Linux: a window or a whole screen as the source (instead of a capture card).
+// VeyAmoox for Linux: a window or a whole screen as the source (instead of a capture card).
 //
 // The compositor's screen-share dialog (xdg-desktop-portal ScreenCast; KDE, GNOME, ...) lets the user pick what to
 // share and hands back a PipeWire remote (an fd) plus the node id of the video stream. ScreenCastStream reads that
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 struct RawFrame;
 
@@ -61,4 +61,4 @@ private:
     int fw_ = 0, fh_ = 0;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

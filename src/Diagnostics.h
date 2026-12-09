@@ -1,31 +1,31 @@
-// VeyAmux for Linux: what a bug report needs, gathered by the app itself.
+// VeyAmoox for Linux: what a bug report needs, gathered by the app itself.
 //
-// Both builds keep the last log lines in memory (for the report). VeyAmux Debug (VEYAMUX_DEBUG_BUILD) also writes the
+// Both builds keep the last log lines in memory (for the report). VeyAmoox Debug (VEYAMOOX_DEBUG_BUILD) also writes the
 // log to a file, routes FFmpeg's warnings into it and leaves a backtrace behind when it crashes; the next report
 // includes it. The report itself is put together in PlayerBridgeDebug.cpp, which knows the app's state.
 #pragma once
 #include <QString>
 #include <QStringList>
 
-namespace veyamux::diag {
+namespace veyamoox::diag {
 
 constexpr bool kDebugBuild =
-#ifdef VEYAMUX_DEBUG_BUILD
+#ifdef VEYAMOOX_DEBUG_BUILD
     true;
 #else
     false;
 #endif
 
-// "1.8" or, in VeyAmux Debug, "1.8.<build>"; and the commit it was built from
+// "1.0.0" or, in a debug build, "1.0.0-debug"; and the commit it was built from
 QString buildVersion(const QString& base);
 QString gitSha();
 
-// Installs the Qt message handler (ring buffer, plus the log file in VeyAmux Debug) and, in VeyAmux Debug, FFmpeg's
+// Installs the Qt message handler (ring buffer, plus the log file in VeyAmoox Debug) and, in VeyAmoox Debug, FFmpeg's
 // log callback and the crash handler. Call once, early in main().
 void install(bool files = true);   // files: the log file and crash backtraces (not for helper processes)
 // The newest `lines` log lines, oldest first.
 QStringList recentLog(int lines);
-// VeyAmux Debug: the current log file and the folder with logs and crash backtraces.
+// VeyAmoox Debug: the current log file and the folder with logs and crash backtraces.
 QString logFile();
 QString debugDir();
 // Crash backtraces left by earlier runs (newest first), and their content.
@@ -40,4 +40,4 @@ QString tool(const QString& program, const QStringList& args, int timeoutMs = 40
 // Values of settings keys whose names suggest a secret are replaced by "(hidden)".
 bool secretKey(const QString& key);
 
-} // namespace veyamux::diag
+} // namespace veyamoox::diag

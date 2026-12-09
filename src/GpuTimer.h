@@ -1,4 +1,4 @@
-// VeyAmux for Linux - GPU time per processing stage, measured with Vulkan timestamp queries.
+// VeyAmoox for Linux - GPU time per processing stage, measured with Vulkan timestamp queries.
 //
 // Every frame slot (the live path records into Qt's frames in flight, the file path into its own buffer) has its own
 // range of queries. A slot's results are read when the slot is recorded again - by then its previous frame has
@@ -10,7 +10,7 @@
 #include <mutex>
 #include <string>
 
-namespace veyamux {
+namespace veyamoox {
 
 class GpuTimer {
 public:
@@ -32,7 +32,7 @@ public:
     // Smoothed GPU milliseconds: total and per stage (-1 = stage did not run recently).
     float totalMs() const;
     std::array<float, kStages> stageMs() const;
-    // Unsmoothed sums since resetSums() (the benchmark): frames counted, total ms, and per stage ms (a stage that did
+    // Unsmoothed sums since resetSums() (the signal test): frames counted, total ms, and per stage ms (a stage that did
     // not run in a frame adds 0) with the number of frames it ran in
     struct Sums { int frames = 0; double total = 0; std::array<double, kStages> stage{}; std::array<int, kStages> ran{}; };
     void resetSums();
@@ -54,4 +54,4 @@ private:
     std::array<int, kStages> age_{};   // frames since a stage last ran
 };
 
-} // namespace veyamux
+} // namespace veyamoox

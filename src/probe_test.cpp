@@ -1,6 +1,6 @@
-// veyamux-probe-test res <gray8 file> <w> <h> [frames]   - resolution estimate per frame of a raw 8-bit luma file
-// veyamux-probe-test dedup                               - repeat detection: full picture vs. the sparse grid
-// veyamux-probe-test fps <gray8 file> <w> <h> <frames> <signalFps> - content frame rate of a raw luma sequence
+// veyamoox-probe-test res <gray8 file> <w> <h> [frames]   - resolution estimate per frame of a raw 8-bit luma file
+// veyamoox-probe-test dedup                               - repeat detection: full picture vs. the sparse grid
+// veyamoox-probe-test fps <gray8 file> <w> <h> <frames> <signalFps> - content frame rate of a raw luma sequence
 #include "ContentProbe.h"
 #include <algorithm>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <thread>
 #include <vector>
-using namespace veyamux;
+using namespace veyamoox;
 static int dedupTest() {
     // a 4K "game" picture, repeated with card noise (18 % of samples +-1, a few hundred +-2, one +-4), and new pictures
     // that differ only by a small moving element seen from a still camera (an idle animation: 12x12 px moving 2 px)

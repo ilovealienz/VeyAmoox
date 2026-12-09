@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>veyamoox</id>
+  <name>VeyAmoox</name>
+  <summary>Low-latency capture-card viewer with GPU upscaling and frame generation</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>VeyAmoox shows the picture from a capture card or a window / screen and enhances it on the GPU with very low latency. It is a capture-only fork of VeyAmux.</p>
+    <ul>
+      <li>Upscaling with NVIDIA NIS, Snapdragon GSR, AMD FSR 3.1 or AMD FSR 4 (a free add-on)</li>
+      <li>Noise reduction, sharpening, anti-aliasing and colour controls</li>
+      <li>HDR capture, tone-mapped to SDR or shown on an HDR display, and VRR pacing</li>
+      <li>Frame generation (built in, FSR 3.1, afmf-linux, or Lossless Scaling through lsfg-vk)</li>
+      <li>AMD Anti-Lag and NVIDIA Reflex</li>
+      <li>Instant replay, recording (H.264, H.265 or AV1; MP4 or MKV) and screenshots with hardware encoding</li>
+      <li>OBS browser source, window and screen capture</li>
+    </ul>
+    <p>Based on VeyAmux by 8BiTw0LF and Veyra-NRVideo by Likely7.</p>
+  </description>
+  <developer id="io.github.ilovealienz"><name>ilovealienz</name></developer>
+  <content_rating type="oars-1.1"/>
+  <url type="homepage">https://github.com/ilovealienz/VeyAmoox</url>
+  <launchable type="desktop-id">veyamoox.desktop</launchable>
+  <provides><binary>veyamoox</binary></provides>
+  <releases><release version="1.0.0" date="2026-12-09"/></releases>
+</component>

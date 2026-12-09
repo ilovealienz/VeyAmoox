@@ -1,10 +1,10 @@
-// Headless check of the Vulkan enhancement chain: veyamux-selftest <shaderDir> <out.ppm> [scale] [fxaa] [sharpen]
+// Headless check of the Vulkan enhancement chain: veyamoox-selftest <shaderDir> <out.ppm> [scale] [fxaa] [sharpen]
 #include "EnhanceChain.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
-using namespace veyamux;
+using namespace veyamoox;
 int main(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: %s shaderDir out.ppm [scale] [fxaa 0/1] [sharpen]\n", argv[0]); return 2; }
     VkContext ctx; std::string err;

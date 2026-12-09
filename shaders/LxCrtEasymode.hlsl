@@ -1,4 +1,4 @@
-// VeyAmux for Linux: Retro TV look "CRT-Easymode": crt-easymode.slang (libretro/slang-shaders 04d615b, preset
+// VeyAmoox for Linux: Retro TV look "CRT-Easymode": crt-easymode.slang (libretro/slang-shaders 04d615b, preset
 // crt/crt-easymode.slangp) with its default parameters, as a compute shader. Original header:
 //
 //     CRT Shader by EasyMode
@@ -6,7 +6,7 @@
 //
 //     A flat CRT shader ideally for 1080p or higher displays.
 //
-// VeyAmux changes: see LxRetroCommon.hlsli (compute shader, simulated lines, linear light in and out).
+// VeyAmoox changes: see LxRetroCommon.hlsli (compute shader, simulated lines, linear light in and out).
 #include "LxRetroCommon.hlsli"
 
 static const float SHARPNESS_H = 0.5, SHARPNESS_V = 1.0, MASK_STRENGTH = 0.3, MASK_DOT_WIDTH = 1.0, MASK_DOT_HEIGHT = 1.0;

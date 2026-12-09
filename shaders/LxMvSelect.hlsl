@@ -1,4 +1,4 @@
-// VeyAmux for Linux: sharpens motion boundaries (last step of MotionEstimator). Smooth coarse-to-fine estimation lets the
+// VeyAmoox for Linux: sharpens motion boundaries (last step of MotionEstimator). Smooth coarse-to-fine estimation lets the
 // motion of a panning background bleed a few pixels into a static object next to it (and the other way round), which
 // frame interpolation shows as a halo. Per pixel, the vectors of nearby pixels (up to 8 px away) are tried as
 // candidates; the one whose 5x5 neighbourhood matches the previous frame best wins (ties keep the pixel's own vector).

@@ -1,4 +1,4 @@
-// VeyAmux for Linux: VRR state of the screens (see DisplayVrr.h).
+// VeyAmoox for Linux: VRR state of the screens (see DisplayVrr.h).
 #include "DisplayVrr.h"
 
 #include <QProcess>
@@ -6,7 +6,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
-namespace veyamux::display {
+namespace veyamoox::display {
 
 Vrr parseKscreenDoctor(const QString& raw, QString* screens) {
     QString text = raw;
@@ -63,4 +63,4 @@ void queryVrr(QObject* context, std::function<void(Vrr, QString)> done) {
     p->start(tool, {QStringLiteral("-o")});
 }
 
-} // namespace veyamux::display
+} // namespace veyamoox::display

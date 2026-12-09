@@ -4,7 +4,7 @@
 #include <fstream>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 MotionEstimator::MotionEstimator(VkContext& ctx, std::string shaderDir) : ctx_(ctx), dir_(std::move(shaderDir)) {}
 
@@ -172,4 +172,4 @@ const ImageRes* MotionEstimator::recordReverse(VkCommandBuffer cb, std::string& 
     return &fieldR_[0];
 }
 
-} // namespace veyamux
+} // namespace veyamoox

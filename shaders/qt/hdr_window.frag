@@ -1,5 +1,5 @@
 #version 440
-// VeyAmux HDR output: the whole window (interface in normal sRGB coding, video in signed extended sRGB coding, both
+// VeyAmoox HDR output: the whole window (interface in normal sRGB coding, video in signed extended sRGB coding, both
 // BT.709 relative to SDR white) -> the HDR swapchain:
 //   mode 0: HDR10 (PQ, BT.2020)     mode 1: scRGB (FP16, linear BT.709, 1.0 = 80 nits)   (as PlayerBridge::hdrMode)
 // SDR white is placed at 'white' nits.

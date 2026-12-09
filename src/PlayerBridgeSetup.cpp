@@ -1,11 +1,10 @@
-// VeyAmux for Linux: "Check my setup" and the performance report (after PushFPS 4.1, GPL-3.0-or-later).
+// VeyAmoox for Linux: "Check my setup" and the performance report (after PushFPS 4.1, GPL-3.0-or-later).
 //
 // Check my setup looks at what is running and says what costs sharpness, smoothness or sound, each with the one
 // change that answers it. Nothing changes until a fix is pressed, and every fix is a setting the menu can put back.
 // The performance report is text to paste into a bug report: the graphics card, the settings that matter and what
-// VeyAmux measured itself. Nothing personal: no file or folder names, no account, no address.
+// VeyAmoox measured itself. Nothing personal: no file or folder names, no account, no address.
 #include "PlayerBridge.h"
-#include "ScreenTiming.h"
 #include "CaptureSource.h"
 #include "LosslessScaling.h"
 
@@ -28,7 +27,7 @@ QVariantMap item(const QString& id, const QString& kind, const QString& title, c
     m["kind"] = kind;      // "warn" costs quality or smoothness, "info" a tip
     m["title"] = title;
     m["detail"] = detail;
-    m["fix"] = fix;        // the button's text; empty: no button (a setting outside VeyAmux)
+    m["fix"] = fix;        // the button's text; empty: no button (a setting outside VeyAmoox)
     return m;
 }
 bool compressed(uint32_t f) { return f == V4L2_PIX_FMT_MJPEG || f == V4L2_PIX_FMT_JPEG || f == V4L2_PIX_FMT_H264; }
@@ -38,11 +37,11 @@ QVariantList PlayerBridge::setupCheck() {
     QVariantList out;
     const bool live = engine_.isOpen() && engine_.isLive();
     const bool card = live && curMode_.fourcc != 0;
-    const auto content = live ? engine_.liveContent() : veyamux::ContentProbe::Result{};
+    const auto content = live ? engine_.liveContent() : veyamoox::ContentProbe::Result{};
 
     // the capture card sends a compressed picture where it has an uncompressed one of the same size
     if (card && compressed(curMode_.fourcc)) {
-        const auto modes = veyamux::listCaptureModes(curDevice_.toStdString());
+        const auto modes = veyamoox::listCaptureModes(curDevice_.toStdString());
         int best = -1;
         for (int i = 0; i < int(modes.size()); ++i) {
             const auto& o = modes[size_t(i)];
@@ -59,7 +58,7 @@ QVariantList PlayerBridge::setupCheck() {
     // a capture card without its sound
     if (card && curAudio_.isEmpty()) {
         QString cardName;
-        for (const auto& d : veyamux::listCaptureDevices()) if (QString::fromStdString(d.path) == curDevice_) cardName = QString::fromStdString(d.name);
+        for (const auto& d : veyamoox::listCaptureDevices()) if (QString::fromStdString(d.path) == curDevice_) cardName = QString::fromStdString(d.name);
         const QString guess = guessAudioSource(cardName);
         out << item("audio", "warn", L("No sound from the capture card", "Ingen lyd fra capture-kortet"),
                     guess.isEmpty() ? L("Choose the card's sound under Capture (C).", "Vælg kortets lyd under Capture (C).")
@@ -71,7 +70,7 @@ QVariantList PlayerBridge::setupCheck() {
         const QString st = lsfgState();
         if (st == "ready")
             out << item("lsfgRestart", "warn", L("Lossless Scaling is not running yet", "Lossless Scaling kører ikke endnu"),
-                        L("lsfg-vk is loaded when VeyAmux starts.", "lsfg-vk indlæses, når VeyAmux starter."), L("Restart now", "Genstart nu"));
+                        L("lsfg-vk is loaded when VeyAmoox starts.", "lsfg-vk indlæses, når VeyAmoox starter."), L("Restart now", "Genstart nu"));
         else
             out << item("lsfgMissing", "warn", L("Lossless Scaling cannot start", "Lossless Scaling kan ikke starte"),
                         L("See Frame generation in the menu for what is missing.", "Se Frame generation i menuen for, hvad der mangler."), QString());
@@ -86,9 +85,9 @@ QVariantList PlayerBridge::setupCheck() {
     // more frames than the screen shows
     if (!fgOverRefresh_.isEmpty())
         out << item("overRefresh", "warn", L("The screen cannot show all frames", "Skærmen kan ikke vise alle billeder"), fgOverRefresh_,
-                    s_.frameGen == veyamux::FrameGenMode::LsfgFixed3 ? L("Use Fixed 2×", "Brug Fast 2×") : QString());
+                    s_.frameGen == veyamoox::FrameGenMode::LsfgFixed3 ? L("Use Fixed 2×", "Brug Fast 2×") : QString());
     // a locked 30 fps game with frame generation and no pacing repair: a tip, not a fault
-    if (live && s_.frameGen != veyamux::FrameGenMode::Off && !s_.pacingRepair && content.contentFps > 24 && content.contentFps < 36)
+    if (live && s_.frameGen != veyamoox::FrameGenMode::Off && !s_.pacingRepair && content.contentFps > 24 && content.contentFps < 36)
         out << item("pacing", "info", L("A 30 fps game with frame generation", "Et 30 fps-spil med frame generation"),
                     L("If the motion judders now and then, Even out frame pacing moves every picture to an even rhythm (about half a refresh of delay).",
                       "Hvis bevægelsen hakker indimellem, flytter Jævn billedrytme hvert billede til en jævn rytme (cirka en halv opdatering forsinkelse)."),
@@ -114,11 +113,11 @@ QVariantList PlayerBridge::setupCheck() {
                         L("%1 ms per picture, but a new one comes every %2 ms. Lighter noise reduction or upscaling helps.",
                           "%1 ms pr. billede, men der kommer et nyt hvert %2 ms. Lettere støjfjernelse eller opskalering hjælper.")
                             .arg(gpu, 0, 'f', 1).arg(1000.0 / fps, 0, 'f', 1),
-                        s_.denoise != veyamux::Denoise::Off ? L("Turn noise reduction off", "Slå støjfjernelse fra") : QString());
+                        s_.denoise != veyamoox::Denoise::Off ? L("Turn noise reduction off", "Slå støjfjernelse fra") : QString());
     }
     if (!live)
         out << item("idle", "info", L("Nothing is playing", "Der afspilles ikke noget"),
-                    L("Start the capture card or PlayStation Remote Play, then check again.", "Start capture-kortet eller PlayStation Remote Play, og tjek igen."), QString());
+                    L("Start the capture card, then check again.", "Start capture-kortet, og tjek igen."), QString());
     else if (out.isEmpty())
         out << item("ok", "ok", L("Everything looks right", "Alt ser rigtigt ud"),
                     L("Nothing found that costs sharpness, smoothness or sound.", "Intet fundet, der koster skarphed, flydende billede eller lyd."), QString());
@@ -127,7 +126,7 @@ QVariantList PlayerBridge::setupCheck() {
 
 void PlayerBridge::applySetupFix(const QString& id) {
     if (id == "format") {
-        const auto modes = veyamux::listCaptureModes(curDevice_.toStdString());
+        const auto modes = veyamoox::listCaptureModes(curDevice_.toStdString());
         for (const auto& o : modes)
             if (!compressed(o.fourcc) && o.w == curMode_.w && o.h == curMode_.h && o.fps + 0.5 >= curMode_.fps) {
                 lastModes_ = modes;
@@ -136,7 +135,7 @@ void PlayerBridge::applySetupFix(const QString& id) {
             }
     } else if (id == "audio") {
         QString cardName;
-        for (const auto& d : veyamux::listCaptureDevices()) if (QString::fromStdString(d.path) == curDevice_) cardName = QString::fromStdString(d.name);
+        for (const auto& d : veyamoox::listCaptureDevices()) if (QString::fromStdString(d.path) == curDevice_) cardName = QString::fromStdString(d.name);
         const QString guess = guessAudioSource(cardName);
         if (!guess.isEmpty()) startCapture(curDevice_, curMode_, guess);
     } else if (id == "lsfgRestart") {
@@ -144,7 +143,7 @@ void PlayerBridge::applySetupFix(const QString& id) {
     } else if (id == "vrr") {
         QProcess::startDetached("systemsettings", {"kcm_kscreen"});
     } else if (id == "overRefresh") {
-        setFrameGenMode(int(veyamux::FrameGenMode::LsfgFixed));
+        setFrameGenMode(int(veyamoox::FrameGenMode::LsfgFixed));
     } else if (id == "pacing") {
         setPacingRepair(true);
     } else if (id == "scale") {
@@ -155,10 +154,10 @@ void PlayerBridge::applySetupFix(const QString& id) {
     showNotice(L("Changed. Check again to see the result", "Ændret. Tjek igen for at se resultatet"));
 }
 
-// Text for a bug report: what VeyAmux ran on, with which settings, and what it measured.
+// Text for a bug report: what VeyAmoox ran on, with which settings, and what it measured.
 QString PlayerBridge::perfReport() {
     QStringList r;
-    r << "VeyAmux " + QCoreApplication::applicationVersion() + " performance report";
+    r << "VeyAmoox " + QCoreApplication::applicationVersion() + " performance report";
     r << "System: " + QSysInfo::prettyProductName() + " · kernel " + QSysInfo::kernelVersion() + " · " +
              qEnvironmentVariable("XDG_CURRENT_DESKTOP", "?") + " (" + qEnvironmentVariable("XDG_SESSION_TYPE", "?") + ")";
     r << "Graphics card: " + (gpuDevice_.isEmpty() ? gpuName_ : gpuDevice_);
@@ -169,7 +168,7 @@ QString PlayerBridge::perfReport() {
     const bool live = engine_.isOpen() && engine_.isLive();
     if (engine_.isOpen()) {
         const auto& i = engine_.info();
-        QString src = live ? (curMode_.fourcc ? "capture card" : demoActive_ ? "demo" : "live") : "video file";
+        QString src = live ? (curMode_.fourcc ? "capture card" : "live") : "none";
         r << QString("Source: %1, %2x%3 %4 @ %5 fps").arg(src).arg(i.width).arg(i.height).arg(QString::fromStdString(i.videoCodec)).arg(i.fps, 0, 'f', 2);
         if (live) {
             const auto c = engine_.liveContent();
@@ -182,7 +181,7 @@ QString PlayerBridge::perfReport() {
     }
     static const char* nr[] = {"off", "spatial", "temporal", "both"};
     r << QString("Picture: enhance %1, %2 %3x, noise reduction %4/%5, AA %6, anti-flicker %7, sharpen %8, texture %9 clarity %10 dehaze %11")
-             .arg(s_.enabled ? "on" : "off").arg(veyamux::upscalerName(s_.upscaler)).arg(double(s_.scale))
+             .arg(s_.enabled ? "on" : "off").arg(veyamoox::upscalerName(s_.upscaler)).arg(double(s_.scale))
              .arg(nr[std::clamp(int(s_.denoise), 0, 3)]).arg(s_.denoiseStrength)
              .arg(s_.fxaa ? (s_.smaa ? "SMAA" : "FXAA") + QString(" q%1").arg(s_.fxaaQuality) : QString("off"))
              .arg(s_.deflicker ? "on" : "off").arg(double(s_.sharpen), 0, 'f', 2)
@@ -196,26 +195,16 @@ QString PlayerBridge::perfReport() {
                  .arg(liveVk_->fsr4Path().isEmpty() ? QString("-") : liveVk_->fsr4Path() +
                       (liveVk_->fsr4Fp8Why().isEmpty() ? QString() : " (" + liveVk_->fsr4Fp8Why() + ")"));
     }
-    if (screenTiming_) {
-        if (screenTiming_->available()) {
-            const auto st = screenTiming_->sums();
-            r << QString("Capture -> on screen: %1 ms average over %2 pictures since the last benchmark step%3")
-                     .arg(st.n ? st.total / st.n : 0.0, 0, 'f', 1).arg(st.n)
-                     .arg(st.timeouts ? QString(", %1 presents never completed").arg(st.timeouts) : QString());
-        } else {
-            r << "Capture -> on screen: not measured, " + screenTiming_->why();
-        }
-    }
     QString fg = "off";
-    if (s_.lsfgFg()) fg = QString("Lossless Scaling %1x (lsfg-vk %2, %3)").arg(s_.frameGen == veyamux::FrameGenMode::LsfgFixed3 ? 3 : 2)
+    if (s_.lsfgFg()) fg = QString("Lossless Scaling %1x (lsfg-vk %2, %3)").arg(s_.frameGen == veyamoox::FrameGenMode::LsfgFixed3 ? 3 : 2)
                               .arg(lsfg_.layerV2 ? "2" : lsfg_.layerManifest.isEmpty() ? "missing" : "1").arg(lsfgState());
-    else if (s_.frameGen == veyamux::FrameGenMode::FsrFree) fg = "AMD FSR 3.1.6 2x (benchmark reference)";
-    else if (s_.frameGen == veyamux::FrameGenMode::VeyAmux) fg = QString("VeyAmux %1x").arg(s_.fgMult);
+    else if (s_.frameGen == veyamoox::FrameGenMode::FsrFree) fg = "AMD FSR 3.1.6 2x";
+    else if (s_.frameGen == veyamoox::FrameGenMode::VeyAmoox) fg = QString("VeyAmoox %1x").arg(s_.fgMult);
     if (s_.vrr) fg += ", VRR mode";
     r << "Frame generation: " + fg + QString(", pacing repair %1, HUD lock %2").arg(s_.pacingRepair ? "on" : "off").arg(s_.hudLock ? "on" : "off");
     r << "HDR: capture peak " + QString::number(int(s_.hdrPeak)) + " nits, output " + (hdrOutputActive() ? "on" : "off");
     if (liveVulkanActive()) {
-        r << QString("Delay in VeyAmux: %1 ms, GPU %2 ms per picture").arg(liveVk_->pipelineMs(), 0, 'f', 1).arg(liveVk_->gpuMs(), 0, 'f', 2);
+        r << QString("Delay in VeyAmoox: %1 ms, GPU %2 ms per picture").arg(liveVk_->pipelineMs(), 0, 'f', 1).arg(liveVk_->gpuMs(), 0, 'f', 2);
         const auto st = liveVk_->gpuStageMs();
         QStringList parts;
         static const char* names[] = {"input", "anti-flicker/denoise", "AA", "upscale", "finish", "output", "frame generation"};
@@ -227,7 +216,7 @@ QString PlayerBridge::perfReport() {
                  .arg(cs.decodePath.empty() ? QString() : QString(", MJPEG decoded on %1 (%2 ms)").arg(QString::fromStdString(cs.decodePath)).arg(cs.decodeMs, 0, 'f', 1));
     updateOverlay();
     if (!overlayStats_.isEmpty()) r << "On screen: " + QString(overlayStats_).replace('\n', " · ");
-    r << "(VeyAmux's own software timing, not controller-to-screen.)";
+    r << "(VeyAmoox's own software timing, not controller-to-screen.)";
     return r.join('\n');
 }
 

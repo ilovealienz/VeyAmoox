@@ -1,4 +1,4 @@
-// VeyAmux for Linux: HDR capture (P010: 10-bit Y'CbCr 4:2:0, BT.2020 non-constant luminance, SMPTE ST 2084 / PQ) ->
+// VeyAmoox for Linux: HDR capture (P010: 10-bit Y'CbCr 4:2:0, BT.2020 non-constant luminance, SMPTE ST 2084 / PQ) ->
 // the linear SDR working image (1.0 = SDR white), written straight to the linear image (no 8-bit step in between).
 // Uses Veyra's own HDR helpers: HdrDecodePq (PQ -> linear BT.709 in scRGB units, 1 = 80 nits) and HdrToSdr
 // (BT.2390 EETF in the PQ domain with a Hermite shoulder, hue-preserving gamut compression), SDR white = 203 nits

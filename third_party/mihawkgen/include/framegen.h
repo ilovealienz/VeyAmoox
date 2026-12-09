@@ -50,7 +50,7 @@
  * tests. */
 #include <vulkan/vulkan.h>
 
-/* VeyAmux: the layout the input frames are in when they are sampled (VeyAmux keeps its images in GENERAL) */
+/* VeyAmoox: the layout the input frames are in when they are sampled (VeyAmoox keeps its images in GENERAL) */
 #ifndef FG_INPUT_LAYOUT
 #define FG_INPUT_LAYOUT VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 #endif
@@ -94,7 +94,7 @@ struct fg_frame_pair {
 	                            output is the frame averaged down (or copied) to the context's size. */
 	uint32_t crisp;          /* FG_METHOD_NEURAL: 1 for pixel art, warped in whole pixels (no resampling blur) */
 	uint32_t reuse_tiles;
-	uint32_t field_only;     /* VeyAmux: FG_METHOD_NEURAL without its last pass: the flow and mask only (fg_context_neural_field);
+	uint32_t field_only;     /* VeyAmoox: FG_METHOD_NEURAL without its last pass: the flow and mask only (fg_context_neural_field);
 	                            the output is not written */    /* FG_METHOD_NEURAL, pixel art: 1 when an earlier call with this pair of frames already searched the
 	                            motion of its tiles (the search does not depend on t): it is not made again */
 	/* FG_METHOD_MVSPLAT: what the depth images hold. depth_far 0: a linear view depth, smaller nearer. Otherwise a
@@ -144,7 +144,7 @@ bool fg_method_available(const fg_context *ctx, fg_method method);
 void fg_record_generate(fg_context *ctx, VkCommandBuffer cmd, uint32_t slot, fg_method method,
 	const fg_frame_pair *pair, VkImageView output);
 
-/* VeyAmux: see fg_neural_field (fg_neural.h) */
+/* VeyAmoox: see fg_neural_field (fg_neural.h) */
 bool fg_context_neural_field(const fg_context *ctx, uint32_t slot, VkImageView *flow, VkImageView *mask, float *scale_x, float *scale_y);
 
 /* The method's short name ("repeat", "blend", "mvwarp", "neural", "mvsplat"), or "unknown" */

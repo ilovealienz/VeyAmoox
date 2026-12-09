@@ -1,4 +1,4 @@
-// VeyAmux for Linux: adaptive contrast sharpen + exposure/contrast/saturation on the linear working image.
+// VeyAmoox for Linux: adaptive contrast sharpen + exposure/contrast/saturation on the linear working image.
 cbuffer EnhanceParams : register(b0) {
     uint width; uint height;
     float sharpen;    // 0..1

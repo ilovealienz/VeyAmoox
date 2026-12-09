@@ -1,4 +1,4 @@
-// VeyAmux for Linux: the finished RGBA8 picture (sRGB-coded) -> NV12 (BT.709, limited range) for the hardware video
+// VeyAmoox for Linux: the finished RGBA8 picture (sRGB-coded) -> NV12 (BT.709, limited range) for the hardware video
 // encoder (instant replay / recording), downscaled to the recording size on the way. One thread per 2x2 luma block,
 // which also writes that block's chroma sample (the average of the four pixels).
 #include "PqCode.hlsli"

@@ -1,4 +1,4 @@
-// VeyAmux for Linux: Retro TV look "zfast-CRT": zfast_crt_finemask.slang / zfast_crt_impl.inc (libretro/slang-shaders
+// VeyAmoox for Linux: Retro TV look "zfast-CRT": zfast_crt_finemask.slang / zfast_crt_impl.inc (libretro/slang-shaders
 // 04d615b, preset crt/zfast-crt.slangp: filter_linear = true) with its default parameters, as a compute shader.
 // Original header:
 //
@@ -11,7 +11,7 @@
 //     Software Foundation; either version 2 of the License, or (at your option)
 //     any later version.
 //
-// VeyAmux changes: see LxRetroCommon.hlsli; the linear filter of the source is done by hand between the simulated
+// VeyAmoox changes: see LxRetroCommon.hlsli; the linear filter of the source is done by hand between the simulated
 // pixels (their colours are SrcGamma's averages).
 #include "LxRetroCommon.hlsli"
 

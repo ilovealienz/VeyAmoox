@@ -35,7 +35,7 @@ FI_BASE=(-DFFX_FRAMEINTERPOLATION_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF=0 -DFFX
          -DFFX_FRAMEINTERPOLATION_OPTION_UPSAMPLE_USE_LANCZOS_TYPE=2 -DFFX_GPU=1)
 FI_PERM=("-DFFX_FRAMEINTERPOLATION_OPTION_LOW_RES_MOTION_VECTORS={0,1}" "-DFFX_FRAMEINTERPOLATION_OPTION_JITTER_MOTION_VECTORS={0,1}"
          "-DFFX_FRAMEINTERPOLATION_OPTION_INVERTED_DEPTH={0,1}")
-if [ "${VEYAMUX_FFX_ONLY:-}" != fsr3 ]; then
+if [ "${VEYAMOOX_FFX_ONLY:-}" != fsr3 ]; then
 for s in "$SDK"/src/backends/vk/shaders/frameinterpolation/*.glsl; do gen frameinterpolation "$s" "${FI_BASE[@]}" -- "${FI_PERM[@]}"; done
 
 OF_BASE=(-DFFX_GPU=1)
@@ -45,7 +45,7 @@ for n in prepare_luma_pass compute_luminance_pyramid_pass generate_scd_histogram
   gen opticalflow "$SDK/src/backends/vk/shaders/opticalflow/ffx_opticalflow_$n.glsl" "${OF_BASE[@]}" -- "${OF_PERM[@]}"
 done
 fi
-# FSR 3.1 upscaler (same options as the SDK's CMakeCompileFSR3UpscalerShaders.txt). VEYAMUX_FFX_ONLY=fsr3 limits a run.
+# FSR 3.1 upscaler (same options as the SDK's CMakeCompileFSR3UpscalerShaders.txt). VEYAMOOX_FFX_ONLY=fsr3 limits a run.
 UP_BASE=(-DFFX_GPU=1 -DFFX_FSR3UPSCALER_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF=0 -DFFX_FSR3UPSCALER_OPTION_ACCUMULATE_SAMPLERS_USE_DATA_HALF=0
          -DFFX_FSR3UPSCALER_OPTION_REPROJECT_SAMPLERS_USE_DATA_HALF=1 -DFFX_FSR3UPSCALER_OPTION_POSTPROCESSLOCKSTATUS_SAMPLERS_USE_DATA_HALF=0
          -DFFX_FSR3UPSCALER_OPTION_UPSAMPLE_USE_LANCZOS_TYPE=2)

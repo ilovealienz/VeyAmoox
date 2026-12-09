@@ -1,4 +1,4 @@
-// VeyAmux for Linux: anti-flicker - calms pixels that flicker between frames (thin lines, fences, foliage, distant
+// VeyAmoox for Linux: anti-flicker - calms pixels that flicker between frames (thin lines, fences, foliage, distant
 // detail crawling) without touching anything else.
 // The two previous source frames are brought to this frame's positions with the motion field (t3, from
 // MotionEstimator: this pixel was at p + mv in the previous frame); prevAl (t2) already holds the frame before that,

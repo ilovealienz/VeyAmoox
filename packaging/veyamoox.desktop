@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VeyAmoox
+GenericName=Capture-card viewer
+Comment=Low-latency capture-card viewer with GPU upscaling, frame generation and recording
+Keywords=capture;capture card;upscaling;HDR;frame generation;lossless scaling;
+Exec=veyamoox
+Icon=veyamoox
+Terminal=false
+Categories=AudioVideo;Video;
+StartupWMClass=veyamoox

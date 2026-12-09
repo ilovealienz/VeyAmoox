@@ -1,9 +1,9 @@
-// VeyAmux for Linux: AMD Anti-Lag (VK_AMD_anti_lag) and NVIDIA Reflex (VK_NV_low_latency2) for the window.
+// VeyAmoox for Linux: AMD Anti-Lag (VK_AMD_anti_lag) and NVIDIA Reflex (VK_NV_low_latency2) for the window.
 //
 // Both make the render thread start a frame as late as it can and still be on time, so a new capture picture waits
-// less in queues on the way to the screen. The "input" of a frame is the moment VeyAmux takes the newest capture
+// less in queues on the way to the screen. The "input" of a frame is the moment VeyAmoox takes the newest capture
 // picture (frame begin, before Qt acquires the swapchain image); the "present" is just before Qt presents.
-// AMD: called straight on VeyAmux's device. NVIDIA: the swapchain and present IDs come from VeyAmux's own small
+// AMD: called straight on VeyAmoox's device. NVIDIA: the swapchain and present IDs come from VeyAmoox's own small
 // Vulkan layer (src/vklayer), since Qt creates the swapchain. Without either, this does nothing.
 #pragma once
 #include <QObject>
@@ -12,13 +12,13 @@
 #include <vulkan/vulkan.h>
 
 class QQuickWindow;
-namespace veyamux { class VkContext; }
+namespace veyamoox { class VkContext; }
 
 class LowLatency : public QObject {
     Q_OBJECT
 public:
     // layerLib: the low-latency layer's library when it was enabled on the instance (NVIDIA), else empty
-    LowLatency(QQuickWindow* window, veyamux::VkContext* ctx, const QString& layerLib, QObject* parent = nullptr);
+    LowLatency(QQuickWindow* window, veyamoox::VkContext* ctx, const QString& layerLib, QObject* parent = nullptr);
     ~LowLatency() override;
     void setEnabled(bool on) { enabled_ = on; }
     bool enabled() const { return enabled_.load(); }

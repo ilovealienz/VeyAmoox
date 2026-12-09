@@ -1,4 +1,4 @@
-// VeyAmux for Linux - what is actually inside a capture-card signal.
+// VeyAmoox for Linux - what is actually inside a capture-card signal.
 //
 // A capture card delivers a fixed signal (e.g. 3840x2160 @ 60 Hz) whatever the console or PC renders: a game running at
 // 30 fps repeats every frame twice, and a game rendering 1080p is scaled up to 4K before it reaches the card. This probe
@@ -20,7 +20,7 @@
 #include <thread>
 #include <vector>
 
-namespace veyamux {
+namespace veyamoox {
 
 // Is this frame a different picture from the reference frame? Compares a sparse luma grid (~480x270 samples) in 4x4
 // sample blocks against the card's own noise level (median block). keepOnRepeat: the reference stays the last
@@ -96,4 +96,4 @@ private:
     int jobN_ = 0, jobCount_ = 0, jobW_ = 0, jobH_ = 0;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

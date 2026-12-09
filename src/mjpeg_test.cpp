@@ -1,11 +1,11 @@
-// MJPEG check: veyamux-mjpeg-test <file.jpg>... decodes each JPEG to NV12 (graphics card if it can, else CPU), writes
+// MJPEG check: veyamoox-mjpeg-test <file.jpg>... decodes each JPEG to NV12 (graphics card if it can, else CPU), writes
 // <file>.nv12, and feeds a truncated JPEG (FFmpeg shows what arrived; it must not fail the capture).
 #include "CaptureSource.h"
 #include <linux/videodev2.h>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
-using namespace veyamux;
+using namespace veyamoox;
 int main(int argc,char**argv){
   for(int i=1;i<argc;++i){
     std::ifstream f(argv[i],std::ios::binary); std::vector<uint8_t> j((std::istreambuf_iterator<char>(f)),{});

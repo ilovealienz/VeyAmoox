@@ -1,4 +1,4 @@
-// VeyAmux for Linux: HDR video (decoded to 16-bit R'G'B' in BT.2020 by FFmpeg) -> the linear SDR working image.
+// VeyAmoox for Linux: HDR video (decoded to 16-bit R'G'B' in BT.2020 by FFmpeg) -> the linear SDR working image.
 //   mode 1: PQ (SMPTE ST 2084, HDR10)      mode 2: HLG (ARIB STD-B67, BT.2100; 1000-nit display, system gamma 1.2)
 // Tone mapping as for HDR capture (LxP010): Veyra's HdrToSdr (BT.2390 EETF, hue-preserving gamut compression),
 // SDR white = 203 nits.

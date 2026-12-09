@@ -33,7 +33,7 @@
  */
 #include "SmaaLookupTables.h"
 
-namespace veyamux::smaa {
+namespace veyamoox::smaa {
 const uint8_t kAreaTex[kAreaTexBytes]={
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,31,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,

@@ -1,4 +1,4 @@
-// VeyAmux for Linux: lsfg-vk 2 install (see LsfgInstall.h).
+// VeyAmoox for Linux: lsfg-vk 2 install (see LsfgInstall.h).
 #include "LsfgInstall.h"
 #include "LosslessScaling.h"
 #include "Download.h"
@@ -23,13 +23,13 @@
 namespace lsfg {
 namespace {
 
-// The official build and its checksum. A new lsfg-vk release means a new VeyAmux release with the new pair.
+// The official build and its checksum. A new lsfg-vk release means a new VeyAmoox release with the new pair.
 constexpr const char* kUrl = "https://builds.lsfg-vk.dev/lsfg-vk-2.0.0.tar.xz";
 constexpr const char* kSha256 = "08bdbdf373a111022df87dac7aa87e3b564bb841f961552e3ca85fea12b5aa74";
 constexpr qint64 kMaxBytes = 64ll * 1024 * 1024;
 
 bool download(const QString& path, const std::function<void(int)>& progress, QString& error) {
-    return veyamux::httpsDownload(QString::fromLatin1(kUrl), path, kMaxBytes, progress, error);
+    return veyamoox::httpsDownload(QString::fromLatin1(kUrl), path, kMaxBytes, progress, error);
 }
 
 QString sha256(const QString& path) {
@@ -95,12 +95,12 @@ QString systemOldLayer() {
 
 InstallResult installV2(const std::function<void(int)>& progress) {
     InstallResult r;
-    // one install at a time, also across VeyAmux windows
-    const QString lockDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/VeyAmux";
+    // one install at a time, also across VeyAmoox windows
+    const QString lockDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/VeyAmoox";
     QDir().mkpath(lockDir);
     QLockFile lock(lockDir + "/lsfg-vk-install.lock");
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) { r.message = "another VeyAmux window is installing lsfg-vk 2 right now"; return r; }
+    if (!lock.tryLock(0)) { r.message = "another VeyAmoox window is installing lsfg-vk 2 right now"; return r; }
     if (const QString sys = systemOldLayer(); !sys.isEmpty()) {
         r.message = "lsfg-vk 1 is installed for the whole system (" + sys + "). Remove it with your package manager, "
                     "then try again";
@@ -138,7 +138,7 @@ InstallResult installV2(const std::function<void(int)>& progress) {
     for (const QString& dir : layerDirs())
         for (const QString& f : QDir(dir).entryList({"*.json"}, QDir::Files))
             if (isV2Manifest(dir + "/" + f)) v2Libs.insert(QFileInfo(libraryOf(dir + "/" + f)).canonicalFilePath());
-    const QString backup = QDir::homePath() + "/.local/share/VeyAmux/lsfg-vk-1-backup/" +
+    const QString backup = QDir::homePath() + "/.local/share/VeyAmoox/lsfg-vk-1-backup/" +
                            QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
     auto moveAside = [&](const QString& path) {
         if (path.isEmpty() || !QFileInfo::exists(path) || !inHome(path)) return;

@@ -1,4 +1,4 @@
-// VeyAmux for Linux: prints the descriptor reflection of a SPIR-V module in the order and classification used by
+// VeyAmoox for Linux: prints the descriptor reflection of a SPIR-V module in the order and classification used by
 // AMD FidelityFX_SC's GLSL path (tools/ffx_shader_compiler/src/glsl_compiler.cpp, MIT). One line per binding:
 //   <CBV|TextureSRV|TextureUAV|BufferSRV|BufferUAV|Sampler|RTAccelerationStructure>\t<name>\t<binding>\t<count>\t<set>
 #include "spirv_reflect.h"

@@ -1,4 +1,4 @@
-// VeyAmux for Linux: GPU colour conversion of raw capture frames (no CPU conversion, like the Windows capture path).
+// VeyAmoox for Linux: GPU colour conversion of raw capture frames (no CPU conversion, like the Windows capture path).
 //   mode 0: YUYV (Y0 U Y1 V)   mode 1: UYVY (U Y0 V Y1)   mode 2: NV12 (Y plane + interleaved UV plane)
 // Output: sRGB-coded RGBA8 in the same form the file path produces, so RgbToLinear etc. follow unchanged.
 cbuffer YuvParams : register(b0) { uint width; uint height; uint mode; uint fullRange; uint bt709; uint3 pad; };

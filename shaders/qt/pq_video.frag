@@ -1,5 +1,5 @@
 #version 440
-// VeyAmux HDR output: the video layer (PQ-coded BT.2020 light, 8 bits) -> BT.709 relative to SDR white (203 nits = 1.0),
+// VeyAmoox HDR output: the video layer (PQ-coded BT.2020 light, 8 bits) -> BT.709 relative to SDR white (203 nits = 1.0),
 // in a signed extended sRGB coding (wide colours become negative components), so the window layer (hdr_window.frag)
 // can treat video and interface the same way.
 layout(location = 0) in vec2 qt_TexCoord0;

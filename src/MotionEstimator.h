@@ -1,4 +1,4 @@
-// VeyAmux for Linux - dense sub-pixel motion between consecutive frames of a video (no engine motion vectors exist).
+// VeyAmoox for Linux - dense sub-pixel motion between consecutive frames of a video (no engine motion vectors exist).
 //
 // Coarse-to-fine Lucas-Kanade on a luma pyramid (shaders LxLuma, LxLkLevel, LxMvFill):
 //  * sub-pixel accurate, valid from the second frame after a reset (FidelityFX optical flow is whole-pixel per 8x8
@@ -13,7 +13,7 @@
 #include "VkContext.h"
 #include <string>
 
-namespace veyamux {
+namespace veyamoox {
 
 class MotionEstimator {
 public:
@@ -56,4 +56,4 @@ private:
     uint32_t w_ = 0, h_ = 0;
 };
 
-} // namespace veyamux
+} // namespace veyamoox

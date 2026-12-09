@@ -6,7 +6,7 @@
 #include <string>
 #include <iterator>
 #include <linux/videodev2.h>
-using namespace veyamux;
+using namespace veyamoox;
 int main(int argc, char** argv) {
     if (argc < 6) return 2;
     std::string f = argv[1]; int w = atoi(argv[2]), h = atoi(argv[3]);

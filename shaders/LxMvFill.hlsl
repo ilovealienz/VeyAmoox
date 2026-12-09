@@ -1,4 +1,4 @@
-// VeyAmux for Linux: confidence-weighted fill of the motion field (see LxLkLevel). Pixels whose vector is unreliable
+// VeyAmoox for Linux: confidence-weighted fill of the motion field (see LxLkLevel). Pixels whose vector is unreliable
 // (flat area, aperture problem, poor match) take the confidence-weighted average of their neighbours within 4 pixels
 // of this pyramid level; confident vectors stay as they are. Run on every level, so on coarse levels it spreads motion
 // across large flat regions.

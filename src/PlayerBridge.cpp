@@ -847,6 +847,21 @@ void PlayerBridge::showNotice(const QString& s) {
     QTimer::singleShot(2500, this, [this, seq] { if (seq == noticeSeq_) { notice_.clear(); emit noticeChanged(); } });
 }
 
+QString PlayerBridge::tintedIcon(const QString& path, const QColor& color) const {
+    static QHash<QString, QString> cache;
+    const QString key = path + color.name(QColor::HexArgb);
+    if (const auto it = cache.constFind(key); it != cache.cend()) return *it;
+    QString file = path;
+    file.remove(QRegularExpression("^qrc:/*"));
+    if (!file.startsWith("qml/")) file.prepend("qml/");
+    QFile f(":/" + file);
+    if (!f.open(QIODevice::ReadOnly)) return path;
+    QByteArray svg = f.readAll();
+    svg.replace("#ffffff", color.name(QColor::HexRgb).toLatin1());
+    if (color.alpha() < 255) svg.replace("<svg ", QByteArray("<svg opacity=\"") + QByteArray::number(color.alphaF(), 'f', 3) + "\" ");
+    return cache[key] = "data:image/svg+xml;base64," + QString::fromLatin1(svg.toBase64());
+}
+
 void PlayerBridge::closeMedia() {
     if (engine_.isOpen()) emit closing();
     if (liveVk_) liveVk_->setActive(false);

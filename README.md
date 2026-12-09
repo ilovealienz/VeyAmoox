@@ -5,6 +5,8 @@
 I love [VeyAmux](https://github.com/8BiTw0LF/VeyAmux) but only wanted the parts I use, so this is a stripped-down fork
 for capture cards: upscaling, frame generation and recording, with a simpler mpv-like UI.
 
+If you hate the default theme, it can be changed in the Display settings :p
+
 ## Install
 
 NixOS (flake):

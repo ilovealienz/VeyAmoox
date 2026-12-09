@@ -22,7 +22,7 @@ Item {
     }
     Rectangle {
         x: root.pos * (root.width - width); anchors.verticalCenter: parent.verticalCenter
-        width: (ma.pressed || ma.containsMouse ? 17 : 15) * root.k; height: width; radius: width / 2 * Theme.round; color: Theme.heading
+        width: (ma.pressed || ma.containsMouse ? 17 : 15) * root.k; height: width; radius: width / 2 * Theme.round; color: Theme.light ? Theme.icon : Theme.heading
     }
     MouseArea {
         id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

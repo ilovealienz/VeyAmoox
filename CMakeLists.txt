@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(veyamoox VERSION 1.0.0 LANGUAGES C CXX)
+project(veyamoox VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -167,7 +167,7 @@ qt_add_executable(veyamoox src/main.cpp src/PlayerBridge.cpp src/PlayerBridgeSet
 find_program(VEYAMOOX_QSB qsb PATHS /usr/lib/qt6/bin /usr/lib/qt6/libexec ${QT6_INSTALL_PREFIX}/bin REQUIRED)
 set(QSB_OUT "${CMAKE_BINARY_DIR}/qsb")
 set(QSB_FILES "")
-foreach(f pq_video hdr_window tint paused)
+foreach(f pq_video hdr_window paused)
   add_custom_command(OUTPUT "${QSB_OUT}/${f}.frag.qsb"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${QSB_OUT}"
     COMMAND "${VEYAMOOX_QSB}" --glsl "100 es,120,150" -o "${QSB_OUT}/${f}.frag.qsb" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/qt/${f}.frag"

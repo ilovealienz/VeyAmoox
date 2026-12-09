@@ -471,6 +471,7 @@ public:
     Q_PROPERTY(bool rightPause READ rightPause WRITE setRightPause NOTIFY inputPrefsChanged)   // a right click pauses
     Q_PROPERTY(bool pauseDim READ pauseDim WRITE setPauseDim NOTIFY inputPrefsChanged)         // paused: dim and desaturate
     Q_PROPERTY(bool pauseSign READ pauseSign WRITE setPauseSign NOTIFY inputPrefsChanged)       // paused: the sign in the middle
+    Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY inputPrefsChanged)   // a palette name of Theme.qml
     Q_PROPERTY(int mouseWake READ mouseWake WRITE setMouseWake NOTIFY inputPrefsChanged)        // the bar on mouse movement: 0 never, 1 big, 2 any
     bool touchEnabled() const { return touchEnabled_; }
     bool spacePause() const { return QSettings().value("ui/spacePause", true).toBool(); }
@@ -479,6 +480,10 @@ public:
     void setRightPause(bool on) { QSettings().setValue("ui/rightPause", on); emit inputPrefsChanged(); }
     bool pauseDim() const { return QSettings().value("ui/pauseDim", true).toBool(); }
     void setPauseDim(bool on) { QSettings().setValue("ui/pauseDim", on); emit inputPrefsChanged(); }
+    // an icon (white lines, qml/icons) drawn in another colour, as a data URL: stays sharp at any size
+    Q_INVOKABLE QString tintedIcon(const QString& path, const QColor& color) const;
+    QString theme() const { return QSettings().value("ui/colors", "Copper").toString(); }
+    void setTheme(const QString& v) { QSettings().setValue("ui/colors", v); emit inputPrefsChanged(); }
     int mouseWake() const { return std::clamp(QSettings().value("ui/mouseWake", 1).toInt(), 0, 2); }
     void setMouseWake(int v) { QSettings().setValue("ui/mouseWake", std::clamp(v, 0, 2)); emit inputPrefsChanged(); }
     bool pauseSign() const { return QSettings().value("ui/pauseSign", true).toBool(); }

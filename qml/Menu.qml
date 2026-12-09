@@ -158,7 +158,7 @@ Rectangle {
                 readonly property bool sel: menu.tab === index
                 width: 34; height: 30; radius: 4 * Theme.round
                 color: sel ? Theme.accentSoft : (tMa.containsMouse ? Theme.surfaceHover : "transparent")
-                Image { anchors.centerIn: parent; source: modelData.icon; width: 16; height: 16; sourceSize: Qt.size(32, 32); opacity: sel ? 1 : 0.6 }
+                Image { anchors.centerIn: parent; source: player.tintedIcon(modelData.icon, Theme.icon); width: 16; height: 16; sourceSize: Qt.size(32, 32); opacity: sel ? 1 : 0.6 }
                 Rectangle { visible: sel; anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: 16; height: 2; color: Theme.accent }
                 MouseArea { id: tMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { menu.tab = index; flickArea.contentY = 0 } }
             }
@@ -174,7 +174,7 @@ Rectangle {
                 required property var modelData
                 width: 30; height: 30; radius: 4 * Theme.round
                 color: hMa.containsMouse ? Theme.surfaceHover : "transparent"
-                Image { anchors.centerIn: parent; source: modelData.icon; width: 16; height: 16; sourceSize: Qt.size(32, 32); opacity: 0.85 }
+                Image { anchors.centerIn: parent; source: player.tintedIcon(modelData.icon, Theme.icon); width: 16; height: 16; sourceSize: Qt.size(32, 32); opacity: 0.85 }
                 MouseArea { id: hMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: modelData.act === 0 ? menu.quitRequested() : menu.closeRequested() }
             }
@@ -401,6 +401,30 @@ Rectangle {
                 SwitchRow { text: "Pause sign"; checked: player.pauseSign; onToggled: (v) => player.pauseSign = v }
                 Label_ { text: "Moving the mouse shows the bar"; font.pixelSize: 12; color: Theme.muted }
                 Segmented { width: parent.width; model: ["Never", "Big move", "Any move"]; current: player.mouseWake; onPicked: (i) => player.mouseWake = i }
+                Head { text: "Theme" }
+                Flow {
+                    id: themeFlow
+                    width: parent.width; spacing: 6
+                    Repeater {
+                        model: Theme.names
+                        delegate: Rectangle {
+                            required property string modelData
+                            readonly property var pal: Theme.palettes[modelData]
+                            readonly property bool sel: Theme.name === modelData
+                            width: (themeFlow.width - 18) / 4; height: 26; radius: 4 * Theme.round
+                            color: pal.bg
+                            border.width: sel ? 2 : 1; border.color: sel ? Theme.accent : (thMa.containsMouse ? Theme.muted : Theme.border)
+                            Row {
+                                anchors { left: parent.left; leftMargin: 7; right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+                                spacing: 5
+                                Rectangle { width: 8; height: 8; radius: 4; color: pal.accent; anchors.verticalCenter: parent.verticalCenter }
+                                Text { width: parent.width - 13; text: modelData; elide: Text.ElideRight; font.family: Theme.font; font.pixelSize: 11
+                                    color: pal.fg; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            MouseArea { id: thMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.theme = modelData }
+                        }
+                    }
+                }
             }
 
             // ======================================== Sound

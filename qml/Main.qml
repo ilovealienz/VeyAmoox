@@ -11,6 +11,7 @@ Window {
     minimumWidth: 720
     minimumHeight: 420
     color: Theme.bg
+    Binding { target: Theme; property: "name"; value: player.theme }
     title: player.hasMedia ? player.title + " — VeyAmoox" : "VeyAmoox"
 
 

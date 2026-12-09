@@ -37,7 +37,7 @@ Rectangle {
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: 120 } }
     // HDR output: fully opaque (bright HDR video behind a see-through panel greys it out)
-    color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, player.hdrOutputActive ? 1 : 0.88)
+    color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, player.hdrOutputActive || Theme.opaque ? 1 : 0.88)
     border.color: Theme.border
     // (right clicks and the wheel stop here, so they do not pause the video or change the volume behind the panel)
     MouseArea { objectName: "padSkip"; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons
@@ -45,6 +45,24 @@ Rectangle {
 
     // ---------------------------------------------------------------- building blocks
     readonly property int fs: 13   // body text
+    // a theme in Display: its background, accent dot and name
+    component ThemeSwatch: Rectangle {
+        id: sw
+        required property string modelData
+        readonly property var pal: Theme.palettes[modelData]
+        readonly property bool sel: Theme.name === modelData
+        height: 26; radius: 4 * Theme.round
+        color: pal.bg
+        border.width: sel ? 2 : 1; border.color: sel ? Theme.accent : (swMa.containsMouse ? Theme.muted : Theme.border)
+        Row {
+            anchors { left: parent.left; leftMargin: 7; right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+            spacing: 5
+            Rectangle { width: 8; height: 8; radius: 4; color: sw.pal.accent; anchors.verticalCenter: parent.verticalCenter }
+            Text { width: parent.width - 13; text: sw.modelData; elide: Text.ElideRight; font.family: Theme.font; font.pixelSize: 11
+                color: sw.pal.fg; anchors.verticalCenter: parent.verticalCenter }
+        }
+        MouseArea { id: swMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.theme = sw.modelData }
+    }
     component Head: Text { font.family: Theme.font; color: Theme.muted; font.pixelSize: 11; font.weight: Font.DemiBold
         font.capitalization: Font.AllUppercase; font.letterSpacing: 0.8; topPadding: 6; width: parent ? parent.width : 100 }
     component Label_: Text { font.family: Theme.font; color: Theme.label; font.pixelSize: menu.fs; width: parent ? parent.width : 100; elide: Text.ElideRight }
@@ -405,26 +423,14 @@ Rectangle {
                 Flow {
                     id: themeFlow
                     width: parent.width; spacing: 6
-                    Repeater {
-                        model: Theme.names
-                        delegate: Rectangle {
-                            required property string modelData
-                            readonly property var pal: Theme.palettes[modelData]
-                            readonly property bool sel: Theme.name === modelData
-                            width: (themeFlow.width - 18) / 4; height: 26; radius: 4 * Theme.round
-                            color: pal.bg
-                            border.width: sel ? 2 : 1; border.color: sel ? Theme.accent : (thMa.containsMouse ? Theme.muted : Theme.border)
-                            Row {
-                                anchors { left: parent.left; leftMargin: 7; right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
-                                spacing: 5
-                                Rectangle { width: 8; height: 8; radius: 4; color: pal.accent; anchors.verticalCenter: parent.verticalCenter }
-                                Text { width: parent.width - 13; text: modelData; elide: Text.ElideRight; font.family: Theme.font; font.pixelSize: 11
-                                    color: pal.fg; anchors.verticalCenter: parent.verticalCenter }
-                            }
-                            MouseArea { id: thMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: player.theme = modelData }
-                        }
-                    }
+                    Repeater { model: Theme.builtinNames; delegate: ThemeSwatch { width: (themeFlow.width - 12) / 3 } }
                 }
+                Head { text: "Your themes"; visible: ownThemes.count > 0 }
+                Flow {
+                    width: parent.width; spacing: 6; visible: ownThemes.count > 0
+                    Repeater { id: ownThemes; model: Theme.names.slice(Theme.builtinNames.length); delegate: ThemeSwatch { width: (themeFlow.width - 12) / 3 } }
+                }
+                SwitchRow { text: "See-through menus"; checked: !player.opaqueUi; onToggled: (v) => player.opaqueUi = !v }
             }
 
             // ======================================== Sound

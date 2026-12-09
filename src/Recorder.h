@@ -97,6 +97,7 @@ private:
     void drainVideo();
     void drainAudio();
     void deliver(AVPacket* p, bool video);
+    bool takeHevcHeaders(const AVPacket* p);
     void trimRing();
     void finishRecording();
     void message(const std::string& m, bool error) { if (onMessage) onMessage(m, error); }

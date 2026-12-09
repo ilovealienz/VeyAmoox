@@ -23,5 +23,5 @@
   <url type="homepage">https://github.com/ilovealienz/VeyAmoox</url>
   <launchable type="desktop-id">veyamoox.desktop</launchable>
   <provides><binary>veyamoox</binary></provides>
-  <releases><release version="1.0.1" date="2026-12-09"/><release version="1.0.0" date="2026-12-09"/></releases>
+  <releases><release version="1.0.2" date="2026-12-09"/><release version="1.0.1" date="2026-12-09"/><release version="1.0.0" date="2026-12-09"/></releases>
 </component>

@@ -472,6 +472,8 @@ public:
     Q_PROPERTY(bool pauseDim READ pauseDim WRITE setPauseDim NOTIFY inputPrefsChanged)         // paused: dim and desaturate
     Q_PROPERTY(bool pauseSign READ pauseSign WRITE setPauseSign NOTIFY inputPrefsChanged)       // paused: the sign in the middle
     Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY inputPrefsChanged)   // a palette name of Theme.qml
+    Q_PROPERTY(QVariantMap customThemes READ customThemes CONSTANT)                       // ~/.config/VeyAmoox/themes/*.json
+    Q_PROPERTY(bool opaqueUi READ opaqueUi WRITE setOpaqueUi NOTIFY inputPrefsChanged)    // no see-through menus
     Q_PROPERTY(int mouseWake READ mouseWake WRITE setMouseWake NOTIFY inputPrefsChanged)        // the bar on mouse movement: 0 never, 1 big, 2 any
     bool touchEnabled() const { return touchEnabled_; }
     bool spacePause() const { return QSettings().value("ui/spacePause", true).toBool(); }
@@ -484,6 +486,9 @@ public:
     Q_INVOKABLE QString tintedIcon(const QString& path, const QColor& color) const;
     QString theme() const { return QSettings().value("ui/colors", "Copper").toString(); }
     void setTheme(const QString& v) { QSettings().setValue("ui/colors", v); emit inputPrefsChanged(); }
+    QVariantMap customThemes() const;
+    bool opaqueUi() const { return QSettings().value("ui/opaque", false).toBool(); }
+    void setOpaqueUi(bool v) { QSettings().setValue("ui/opaque", v); emit inputPrefsChanged(); }
     int mouseWake() const { return std::clamp(QSettings().value("ui/mouseWake", 1).toInt(), 0, 2); }
     void setMouseWake(int v) { QSettings().setValue("ui/mouseWake", std::clamp(v, 0, 2)); emit inputPrefsChanged(); }
     bool pauseSign() const { return QSettings().value("ui/pauseSign", true).toBool(); }

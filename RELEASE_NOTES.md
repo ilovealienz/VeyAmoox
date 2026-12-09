@@ -1,2 +1,4 @@
-- Eight colour themes, picked at the bottom of Display: Copper, Desert Night, Moss, Ocean, Plum, Blush Night, Copper Light and Blush
-- Icons stay sharp in every colour
+- H.265 recordings on AMD no longer come out as green blocks
+- New themes: Crimson, Catppuccin and Grey (Plum and Desert Night are gone)
+- Custom themes from ~/.config/VeyAmoox/themes, see the README
+- Menus and the bar can be made fully solid (Display, See-through menus)

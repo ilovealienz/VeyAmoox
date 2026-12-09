@@ -678,8 +678,50 @@ void Recorder::drainAudio() {
     }
 }
 
+// The file header from the encoder's own VPS/SPS/PPS: on AMD they differ from FFmpeg's extradata. True when it changed.
+bool Recorder::takeHevcHeaders(const AVPacket* p) {
+    std::string ps;
+    const uint8_t* d = p->data;
+    const int n = p->size;
+    for (int i = 0; i + 3 < n;) {
+        if (!(d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1)) { ++i; continue; }
+        const int start = i + 3;
+        if (start >= n) break;
+        const int type = (d[start] >> 1) & 0x3f;
+        if (type < 32) break;   // slice data follows the parameter sets
+        int end = start;
+        while (end + 2 < n && !(d[end] == 0 && d[end + 1] == 0 && (d[end + 2] == 1 || (d[end + 2] == 0 && end + 3 < n && d[end + 3] == 1)))) ++end;
+        if (end + 2 >= n) end = n;
+        if (type >= 32 && type <= 34) { ps.append("\0\0\0\1", 4); ps.append(reinterpret_cast<const char*>(d + start), size_t(end - start)); }
+        i = end;
+    }
+    if (ps.empty()) return false;
+    std::lock_guard l(ringM_);
+    if (!params_) return false;
+    const AVCodecParameters* cur = params_->v;
+    if (cur->extradata_size == int(ps.size()) && std::memcmp(cur->extradata, ps.data(), ps.size()) == 0) return false;
+    auto np = std::make_shared<Params>();
+    avcodec_parameters_copy(np->v, cur);
+    if (params_->a) { np->a = avcodec_parameters_alloc(); avcodec_parameters_copy(np->a, params_->a); }
+    av_freep(&np->v->extradata);
+    np->v->extradata = static_cast<uint8_t*>(av_mallocz(ps.size() + AV_INPUT_BUFFER_PADDING_SIZE));
+    std::memcpy(np->v->extradata, ps.data(), ps.size());
+    np->v->extradata_size = int(ps.size());
+    params_ = std::move(np);
+    return true;
+}
+
 void Recorder::deliver(AVPacket* p, bool video) {
     const bool key = (p->flags & AV_PKT_FLAG_KEY) != 0;
+    if (video && key && venc_->codec_id == AV_CODEC_ID_HEVC && takeHevcHeaders(p) && rec_ && rec_->offV < 0) {
+        std::shared_ptr<Params> par;
+        { std::lock_guard l(ringM_); par = params_; }
+        rec_->close();
+        auto m = std::make_unique<Mux>();
+        std::string err;
+        if (m->open(recFile_, *par, true, err)) rec_ = std::move(m);
+        else { rec_.reset(); recording_ = false; message("Could not open the file: " + err, true); }
+    }
     if (rec_ && !rec_->write(p, video, key)) finishRecording();   // the disk is full or gone: stop and say so
     if (replayOn_.load()) {
         Pkt k;

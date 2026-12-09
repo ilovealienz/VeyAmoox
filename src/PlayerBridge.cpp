@@ -847,6 +847,26 @@ void PlayerBridge::showNotice(const QString& s) {
     QTimer::singleShot(2500, this, [this, seq] { if (seq == noticeSeq_) { notice_.clear(); emit noticeChanged(); } });
 }
 
+// Each ~/.config/VeyAmoox/themes/<name>.json: an object of Theme.qml palette colours, plus "light": true/false.
+QVariantMap PlayerBridge::customThemes() const {
+    static const QStringList keys{"deep", "bg", "alt", "surface", "fg", "bright", "muted", "accent", "onAccent", "red", "orange", "green", "icon"};
+    QVariantMap out;
+    const QDir dir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/VeyAmoox/themes");
+    for (const QFileInfo& fi : dir.entryInfoList({"*.json"}, QDir::Files, QDir::Name)) {
+        QFile f(fi.filePath());
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        QJsonParseError err;
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll(), &err).object();
+        if (err.error != QJsonParseError::NoError) { std::fprintf(stderr, "Theme %s: %s\n", qPrintable(fi.fileName()), qPrintable(err.errorString())); continue; }
+        QVariantMap p;
+        for (const QString& k : keys)
+            if (const QString v = o.value(k).toString(); QColor::isValidColorName(v)) p[k] = v;
+        p["light"] = o.value("light").toBool();
+        out[fi.completeBaseName()] = p;
+    }
+    return out;
+}
+
 QString PlayerBridge::tintedIcon(const QString& path, const QColor& color) const {
     static QHash<QString, QString> cache;
     const QString key = path + color.name(QColor::HexArgb);
